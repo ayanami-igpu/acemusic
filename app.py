@@ -196,15 +196,19 @@ def compose(caption, lyrics, seconds, seed, score):
 
 
 def master(song):
-    """The downloadable FLAC, with the service's loudness and soft clip, on the CPU."""
+    """The downloads, with the service's loudness and soft clip, written on the CPU: a
+    constant 320 kbit/s MP3 (about 2.4 MB a minute) and a 24-bit FLAC (about 11 MB a minute)."""
     if not song:
         return None, gr.skip()
     folder = Path(song)
     seed = json.loads((folder / "events.jsonl").read_text(encoding="utf-8").splitlines()[0]).get("seed", "")
-    audio = committed_pcm(folder / "audio.f32")
-    path = folder / f"acemusic-{seed}.flac"
-    write_audio(np.asarray(audio), path, "flac")
-    return str(path), f"Done: {len(audio) / SAMPLE_RATE:.0f} s, seed {seed}"
+    audio = np.asarray(committed_pcm(folder / "audio.f32"))
+    paths = []
+    for kind in ("mp3", "flac"):
+        path = folder / f"acemusic-{seed}.{kind}"
+        write_audio(audio, path, kind)
+        paths.append(str(path))
+    return paths, f"Done: {len(audio) / SAMPLE_RATE:.0f} s, seed {seed}"
 
 
 def example(language):
@@ -278,7 +282,7 @@ with gr.Blocks(title="ACE Music V1 Flash") as demo:
             player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False)
             status = gr.Markdown(elem_id="status")
             plan = gr.Textbox(label="Plan", interactive=False)
-            file = gr.File(label="Download (FLAC)", interactive=False)
+            file = gr.File(label="Download (MP3, FLAC)", file_count="multiple", interactive=False)
             abc = gr.Code(label="Score (ABC)", language=None, interactive=False, lines=8)
     shuffle.click(example, language, [caption, lyrics])
     song = gr.State()

@@ -31,6 +31,7 @@ Run from the repository root. All backends read the same models directory, `mode
 | --- | --- |
 | `lm/` | Language-model checkpoint: `model.safetensors`, `config.json`, the tokenizer files and `loop/` (`config.json`, `weights.safetensors`) |
 | `drafter/` | DSpark draft model: `model.safetensors`, `config.json`. Used by the MLX language model; vLLM accepts an explicit `--drafter` or the local cache prepared by `acemusic setup --with-drafter` |
+| `drafter-fp8/`, `drafter-mxfp8/` | The draft model quantized like `lm-fp8/` and `lm-mxfp8/`; its input embedding, output head and Markov bias stay in BF16. `acemusic setup --with-drafter` prepares the cache from the one matching the language model |
 | `dit/` | `weights.safetensors`, `config.json` and `tokenizer/` |
 | `decoder/` | `weights.safetensors` and `config.json` |
 
