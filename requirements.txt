@@ -8,6 +8,7 @@ safetensors==0.8.0
 flash-linear-attention==0.6.0
 # Unpacks the 4- and 8-bit language model checkpoints (lm-int4, lm-int8).
 compressed-tensors==0.17.0
+psutil>=7.2  # imported by compressed-tensors without being one of its requirements
 numpy>=2.3
 scipy>=1.18
 pyyaml>=6.0
