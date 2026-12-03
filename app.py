@@ -221,30 +221,31 @@ def example(language):
 LANGUAGES = ["any", *sorted({item["language"] for item in EXAMPLES})]
 
 # The look of the web page (src/web/style.css): a black ground, dark rounded panels, one blue.
-# The page uses the window's width: composing on the left, the song on the right, so the
-# description, the lyrics, the settings, Create and the player all fit the first screen.
+# Three columns across the window's width: the description and settings with Create, the
+# lyrics, and the song. Every height is fixed, not taken from the window: on a Space the page
+# sits in an iframe that grows with its content, so 100vh is the page's own height there. The
+# whole form stays under 500 px, which fits a laptop screen below the Space's own header.
 CSS = """
 :root, .dark { --signal:#2f5bff }
-.gradio-container { max-width:1680px !important; width:100% !important; margin:0 auto !important; padding:14px 28px !important }
-#title { margin:0 0 4px }
+.gradio-container { max-width:1680px !important; width:100% !important; margin:0 auto !important; padding:12px 24px !important }
+#title { margin:0 0 2px }
 #title h1 { display:inline; font-size:22px; font-weight:700; letter-spacing:-.01em; margin:0 14px 0 0 }
 #title p { display:inline; color:#8e8e8e; margin:0 }
-.panel { background:#131313 !important; border:0 !important; border-radius:24px !important; padding:16px !important; gap:12px !important }
+.panel { background:#131313 !important; border:0 !important; border-radius:24px !important; padding:14px !important; gap:10px !important }
 #compose { background:#2f5bff !important; color:#fff !important; font-weight:600; border-radius:999px !important; min-height:44px }
-#examples { align-items:center; gap:10px; flex-wrap:nowrap !important }
-#examples-label { flex:1 1 0 !important; color:#8e8e8e }
-#examples-label p { margin:0 }
-/* The lyrics take what the window's height leaves, so Create stays on the first screen. */
-#lyrics textarea { height:max(160px, calc(100vh - 500px)) !important; overflow-y:auto !important }
+#examples { align-items:center; gap:8px; flex-wrap:nowrap !important }
+#examples-label { flex:1 1 0 !important; color:#8e8e8e; min-width:0 !important }
+#examples-label p { margin:0; white-space:nowrap }
+#caption textarea { height:108px !important; overflow-y:auto !important }
+#lyrics textarea { height:372px !important; overflow-y:auto !important }
+#status { color:#8e8e8e; font-variant-numeric:tabular-nums; min-height:20px }
 @media (max-width: 720px) {
-  .gradio-container { padding:10px 10px !important }
+  .gradio-container { padding:10px !important }
   #title p { display:block; margin-top:2px }
   #examples { flex-wrap:wrap !important }
   #examples-label { flex:1 1 100% !important }
   #lyrics textarea { height:300px !important }
 }
-#settings { align-items:stretch }
-#status { color:#8e8e8e; font-variant-numeric:tabular-nums; min-height:22px }
 """
 
 THEME = gr.themes.Base(
@@ -277,9 +278,9 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
         elem_id="title",
     )
     with gr.Row(equal_height=False):
-        with gr.Column(scale=6, elem_classes="panel"):
+        with gr.Column(scale=4, min_width=300, elem_classes="panel"):
             with gr.Row(elem_id="examples"):
-                gr.Markdown("**Start from an example**", elem_id="examples-label")
+                gr.Markdown("**Examples**", elem_id="examples-label")
                 language = gr.Dropdown(
                     LANGUAGES,
                     value="en",
@@ -287,31 +288,33 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
                     show_label=False,
                     container=False,
                     scale=0,
-                    min_width=110,
+                    min_width=90,
                 )
-                shuffle = gr.Button("🎲 Another example", size="sm", scale=0, min_width=170, elem_id="shuffle")
-            caption = gr.Textbox(label="Description", value=first[0], lines=3, max_lines=3)
+                shuffle = gr.Button("🎲 Another", size="sm", scale=0, min_width=110)
+            caption = gr.Textbox(label="Description", value=first[0], lines=6, max_lines=6, elem_id="caption")
+            with gr.Row():
+                seconds = gr.Slider(
+                    30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Length (seconds)", scale=3, min_width=170
+                )
+                seed = gr.Number(value=-1, precision=0, label="Seed (−1: random)", scale=2, min_width=140)
+            score = gr.Checkbox(value=False, label="Write a score (ABC) first: slower")
+            go = gr.Button("Create", variant="primary", elem_id="compose")
+        with gr.Column(scale=4, min_width=300, elem_classes="panel"):
             lyrics = gr.Textbox(
                 label="Lyrics",
                 value=first[1],
-                lines=6,
-                max_lines=60,
+                lines=17,
+                max_lines=17,
                 elem_id="lyrics",
                 placeholder="[Verse]\n…\n\nLeave empty, or write [Instrumental], for a song without words.",
             )
-            with gr.Row(elem_id="settings"):
-                seconds = gr.Slider(
-                    30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Length (seconds)", scale=3, min_width=240
-                )
-                seed = gr.Number(value=-1, precision=0, label="Seed (−1: random)", scale=1, min_width=150)
-                score = gr.Checkbox(value=False, label="Score (ABC) first, slower", scale=2, min_width=230)
-            go = gr.Button("Create", variant="primary", elem_id="compose")
-        with gr.Column(scale=5, elem_classes="panel"):
+        with gr.Column(scale=4, min_width=300, elem_classes="panel"):
             player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False)
             status = gr.Markdown(elem_id="status")
             plan = gr.Textbox(label="Plan", interactive=False)
-            file = gr.File(label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=120)
-            abc = gr.Code(label="Score (ABC)", language=None, interactive=False, lines=10, max_lines=10)
+            file = gr.File(label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=96)
+            with gr.Accordion("Score (ABC)", open=False):
+                abc = gr.Code(show_label=False, language=None, interactive=False, lines=12, max_lines=12)
     shuffle.click(example, language, [caption, lyrics])
     song = gr.State()
     go.click(
