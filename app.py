@@ -213,15 +213,17 @@ def models():
 
 
 def gpu_seconds(caption, lyrics, seconds, seed, score, cover=None, *_):
-    """The GPU time a song asks for. On ZeroGPU a 60 s song took 22 s: 15 s to load the
-    models (every call is a new process) and 13 s to make it. The request keeps twice that
-    for a busy card and a first call that still compiles its kernels, plus a minute for a
-    score; a cover is as long as its song and adds SheetSage2's loading and transcription."""
+    """The GPU time a song asks for, kept close to what it takes: ZeroGPU refuses a call that
+    asks for more than the visitor's quota has left (a free account's 5 minutes a day are
+    checked at 1.5 times the request). On ZeroGPU a 60 s song took 22 s on a new GPU
+    process (15 s to load the models, 13 s to make it) and 11 s on one that had them, about
+    0.2 s per second of music; a score adds up to 8192 tokens at about 230 tok/s. A cover adds
+    SheetSage2: 8 s to load and about 0.3 s per second of the song on an RTX 3080."""
     if cover:
         seconds = min(audio_seconds(cover) or LONGEST, LONGEST)
-        return int(min(300, 100 + 0.6 * seconds))
+        return int(min(300, 40 + 0.45 * seconds))
     seconds = float(seconds or DEFAULT_SECONDS)
-    return int(min(300, 40 + 0.4 * seconds + (60 if score else 0)))
+    return int(min(300, 25 + 0.3 * seconds + (40 if score else 0)))
 
 
 def gpu(function):
@@ -378,7 +380,8 @@ CSS = """
 #examples-label { flex:1 1 0 !important; color:#8e8e8e; min-width:0 !important }
 #examples-label p { margin:0; white-space:nowrap }
 #caption textarea { height:108px !important; overflow-y:auto !important }
-#lyrics textarea { height:232px !important; overflow-y:auto !important }
+#lyrics textarea { height:262px !important; overflow-y:auto !important }
+#cover .upload-container .wrap { min-height:112px !important; height:112px !important }
 #status { color:#8e8e8e; font-variant-numeric:tabular-nums; min-height:20px }
 @media (max-width: 720px) {
   .gradio-container { padding:10px !important }
@@ -415,7 +418,8 @@ first = example("en")
 
 with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
     gr.Markdown(
-        "# ACE Music V1 Flash\nFull songs from a description and lyrics, streamed while they are made.",
+        "# ACE Music V1 Flash\nFull songs from a description and lyrics, streamed while they are made. "
+        "Upload a song to cover it: the cover keeps its melody and chords.",
         elem_id="title",
     )
     with gr.Row(equal_height=False):
@@ -442,7 +446,7 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
             go = gr.Button("Create", variant="primary", elem_id="compose")
         with gr.Column(scale=4, min_width=300, elem_classes="panel"):
             cover = gr.Audio(
-                label="Cover a song (optional): keeps its melody and chords, as long as the original",
+                label="Cover a song (optional)",
                 sources=["upload"],
                 type="filepath",
                 elem_id="cover",
