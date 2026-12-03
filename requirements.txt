@@ -18,3 +18,9 @@ loguru>=0.7
 py3langid>=0.3,<0.4
 huggingface_hub
 spaces
+# Covers: SheetSage2 runs from its own repository's code (m-a-p/SheetSage2), which needs these
+# beside torch and transformers; FFmpeg (packages.txt) reads the uploaded song.
+torchaudio==2.11.1  # the newest release; it needs torch>=2.11
+mir_eval==0.8.2
+pretty_midi==0.2.10
+mido==1.3.3

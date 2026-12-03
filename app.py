@@ -10,7 +10,13 @@ Environment:
     ACEMUSIC_REPOSITORY  the model repository (default ACE-Music/ACE-Music-V1-Flash)
     ACEMUSIC_LM          the language model folder (default lm-int4)
     ACEMUSIC_LM_BACKEND  nanovllm (default) or transformers
+    ACEMUSIC_SHEETSAGE2  a folder with SheetSage2/ and MERT-v2-FullSong/ for covers
+                         (default: downloaded from m-a-p on the hub)
     HF_TOKEN             a token that can read the model repository while it is private
+
+A cover follows a song the visitor uploads: SheetSage2 transcribes it into the score (ABC)
+the language model then follows in place of writing its own, as ``acemusic run --cover``
+does. Its weights are CC BY-NC 4.0.
 """
 
 import json
@@ -67,12 +73,131 @@ def model_folder() -> Path:
     return target
 
 
+def sheetsage2_folder() -> Path:
+    """SheetSage2 and its MERT-v2 encoder (about 2.8 GB), laid out as docs/COVER.md shows."""
+    given = os.environ.get("ACEMUSIC_SHEETSAGE2")
+    if given:
+        return Path(given)
+    from huggingface_hub import snapshot_download
+
+    root = (Path("/data") if os.access("/data", os.W_OK) else HERE) / "models" / "sheetsage2"
+    for repository, name in (("m-a-p/SheetSage2", "SheetSage2"), ("m-a-p/MERT-v2-FullSong", "MERT-v2-FullSong")):
+        log.info("fetching {} into {}", repository, root / name)
+        snapshot_download(repository, local_dir=root / name)
+    return root
+
+
+# SheetSage2's code is written for Transformers 4.45; the music models need 5.x. As in the
+# service, it runs in an environment of its own, one process per song. That environment holds
+# only the packages whose versions differ and finds every other one (torch, numpy, ...) in
+# this interpreter's, which a .pth file appends after its own.
+SHEETSAGE2_PACKAGES = ["transformers==4.45.2", "tokenizers==0.20.3", "huggingface-hub==0.36.0"]
+RUNNER = Path(acemusic.__file__).parent / "cover" / "sheetsage2_runner.py"
+
+
+def sheetsage2_python() -> Path:
+    """The Python of SheetSage2's environment, created on first use (a few seconds)."""
+    import subprocess
+    import venv
+
+    env = Path(tempfile.gettempdir()) / "acemusic-sheetsage2-env"
+    python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if (env / "ready").is_file():
+        return python
+    started = time.perf_counter()
+    venv.EnvBuilder(with_pip=True, clear=True).create(env)
+    purelib = subprocess.run(
+        [str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    parents = [path for path in sys.path if path.endswith("site-packages")]
+    (Path(purelib) / "acemusic-parent.pth").write_text("\n".join(parents) + "\n", encoding="utf-8")
+    subprocess.run(
+        [str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *SHEETSAGE2_PACKAGES],
+        check=True,
+    )
+    (env / "ready").write_text("", encoding="utf-8")
+    log.info("SheetSage2 environment ready in {:.1f} s: {}", time.perf_counter() - started, env)
+    return python
+
+
 MODELS = model_folder()
+SHEETSAGE2 = sheetsage2_folder()
+SHEETSAGE2_PYTHON = sheetsage2_python()
 EXAMPLES = json.loads((Path(acemusic.__file__).parent / "data" / "examples.json").read_text(encoding="utf-8"))
 SONGS = Path(tempfile.gettempdir()) / "acemusic-space"
 SONGS.mkdir(parents=True, exist_ok=True)
 
 loaded = None
+
+
+def audio_seconds(path) -> float | None:
+    """The length of an uploaded song, or None when neither reader knows it."""
+    try:
+        import soundfile
+
+        return soundfile.info(str(path)).duration
+    except Exception:
+        pass
+    import subprocess
+
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return float(probe.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def transcribe(path) -> dict:
+    """SheetSage2's score of a song: ``{"abc", "warnings", "device", ...}``, from the same
+    runner the service uses (``acemusic/cover/sheetsage2_runner.py``)."""
+    import subprocess
+
+    from acemusic.host.encoding import child_environment
+
+    with tempfile.TemporaryDirectory(prefix="sheetsage2-") as out:
+        result_file = Path(out) / "result.json"
+        done = subprocess.run(
+            [
+                str(SHEETSAGE2_PYTHON),
+                str(RUNNER),
+                "--root",
+                str(SHEETSAGE2),
+                "--audio",
+                str(path),
+                "--out",
+                out,
+                "--result",
+                str(result_file),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=child_environment(),
+            timeout=900,
+        )
+        if done.returncode or not result_file.is_file():
+            log.error("SheetSage2 failed ({}):\n{}", done.returncode, done.stderr[-4000:])
+            raise gr.Error(f"SheetSage2 could not transcribe this song: {done.stderr.strip()[-300:]}")
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+    log.info(
+        "SheetSage2 on {}: loaded in {} s, transcribed {:.0f} s of audio in {} s",
+        result.get("device"),
+        result.get("load_seconds"),
+        result.get("seconds") or 0,
+        result.get("transcribe_seconds"),
+    )
+    if result.get("abc_error") or not result.get("abc"):
+        raise gr.Error(f"SheetSage2 wrote no score for this song: {result.get('abc_error') or 'no ABC'}")
+    return result
 
 
 def models():
@@ -87,10 +212,14 @@ def models():
     return loaded
 
 
-def gpu_seconds(caption, lyrics, seconds, seed, score, *_):
+def gpu_seconds(caption, lyrics, seconds, seed, score, cover=None, *_):
     """The GPU time a song asks for. On ZeroGPU a 60 s song took 22 s: 15 s to load the
     models (every call is a new process) and 13 s to make it. The request keeps twice that
-    for a busy card and a first call that still compiles its kernels, plus a minute for a score."""
+    for a busy card and a first call that still compiles its kernels, plus a minute for a
+    score; a cover is as long as its song and adds SheetSage2's loading and transcription."""
+    if cover:
+        seconds = min(audio_seconds(cover) or LONGEST, LONGEST)
+        return int(min(300, 100 + 0.6 * seconds))
     seconds = float(seconds or DEFAULT_SECONDS)
     return int(min(300, 40 + 0.4 * seconds + (60 if score else 0)))
 
@@ -116,10 +245,21 @@ def describe(metadata):
 
 
 @gpu
-def compose(caption, lyrics, seconds, seed, score):
+def compose(caption, lyrics, seconds, seed, score, cover=None):
     """Make one song and stream it: yields (stream chunk, status, plan, score, song folder).
 
-    The listening master is written afterwards by ``master``, outside the GPU call."""
+    With ``cover`` (an uploaded song), SheetSage2 writes the score first and the new song
+    follows it, as long as the original up to LONGEST seconds. The listening master is
+    written afterwards by ``master``, outside the GPU call."""
+    given = None
+    if cover:
+        length = audio_seconds(cover)
+        if not length:
+            raise gr.Error("This file could not be read as audio")
+        yield None, "Transcribing the song into a score (SheetSage2)…", "", "", None, None
+        given = transcribe(cover)["abc"]
+        seconds = min(length, LONGEST)
+        yield None, f"Score written; the cover will be {seconds:.0f} s long", "", given, None, None
     try:
         options = validate_options(
             dict(
@@ -129,6 +269,7 @@ def compose(caption, lyrics, seconds, seed, score):
                 max_duration=LONGEST,
                 seed=None if seed is None or int(seed) < 0 else int(seed),
                 abc=bool(score),
+                score=given,
                 music=True,
                 fixed_window=True,
                 streaming=True,
@@ -136,7 +277,7 @@ def compose(caption, lyrics, seconds, seed, score):
         )
     except ValueError as error:
         raise gr.Error(str(error)) from error
-    yield None, "Loading the models…" if loaded is None else "Starting…", "", "", None, None
+    yield None, "Loading the models…" if loaded is None else "Starting…", "", given or "", None, None
     from runner import InProcessPipeline
 
     session = Session(SONGS, options)
@@ -156,7 +297,7 @@ def compose(caption, lyrics, seconds, seed, score):
     sent = 0
     seen = 0
     plan = ""
-    abc = ""
+    abc = given or ""
     status = "Writing the plan…"
     while True:
         finished = not worker.is_alive()
@@ -237,7 +378,7 @@ CSS = """
 #examples-label { flex:1 1 0 !important; color:#8e8e8e; min-width:0 !important }
 #examples-label p { margin:0; white-space:nowrap }
 #caption textarea { height:108px !important; overflow-y:auto !important }
-#lyrics textarea { height:372px !important; overflow-y:auto !important }
+#lyrics textarea { height:232px !important; overflow-y:auto !important }
 #status { color:#8e8e8e; font-variant-numeric:tabular-nums; min-height:20px }
 @media (max-width: 720px) {
   .gradio-container { padding:10px !important }
@@ -300,6 +441,12 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
             score = gr.Checkbox(value=False, label="Write a score (ABC) first: slower")
             go = gr.Button("Create", variant="primary", elem_id="compose")
         with gr.Column(scale=4, min_width=300, elem_classes="panel"):
+            cover = gr.Audio(
+                label="Cover a song (optional): keeps its melody and chords, as long as the original",
+                sources=["upload"],
+                type="filepath",
+                elem_id="cover",
+            )
             lyrics = gr.Textbox(
                 label="Lyrics",
                 value=first[1],
@@ -319,7 +466,7 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
     song = gr.State()
     go.click(
         compose,
-        [caption, lyrics, seconds, seed, score],
+        [caption, lyrics, seconds, seed, score, cover],
         [player, status, plan, abc, file, song],
         concurrency_limit=1,
     ).then(master, song, [file, status])
