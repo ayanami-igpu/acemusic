@@ -6,6 +6,8 @@ transformers==5.20.2
 safetensors==0.8.0
 # Triton kernels for the DiT's gated delta rule; without them a window renders about 1.5x slower.
 flash-linear-attention==0.6.0
+# Unpacks the 4- and 8-bit language model checkpoints (lm-int4, lm-int8).
+compressed-tensors==0.17.0
 numpy>=2.3
 scipy>=1.18
 pyyaml>=6.0
