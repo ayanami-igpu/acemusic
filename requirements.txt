@@ -1,0 +1,16 @@
+# The Space's Python packages; Gradio itself comes from sdk_version in README.md.
+# The versions are the ones uv.lock holds for the service.
+torch==2.14.0
+transformers==5.20.2
+safetensors==0.8.0
+# Triton kernels for the DiT's gated delta rule; without them a window renders about 1.5x slower.
+flash-linear-attention==0.6.0
+numpy>=2.3
+scipy>=1.18
+pyyaml>=6.0
+soundfile>=0.13
+tinytag>=2.3
+loguru>=0.7
+py3langid>=0.3,<0.4
+huggingface_hub
+spaces

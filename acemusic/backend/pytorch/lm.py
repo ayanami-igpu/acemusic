@@ -1,0 +1,332 @@
+"""Persistent looped-language-model vLLM worker for Linux GPUs, with optional DSpark verification."""
+
+import argparse
+import asyncio
+from contextlib import closing
+import importlib.util
+from functools import partial
+import os
+from pathlib import Path
+from time import perf_counter, sleep
+from uuid import uuid4
+
+
+def _prefer_wheel_rocm():
+    """Make this process and vLLM's subprocesses load the ROCm runtime shipped with PyTorch.
+
+    vLLM 0.34 loads libtorch_cpu.so by itself before `import torch` (in vllm/env_override.py),
+    so on a machine whose loader path lists a system ROCm, the HIP runtime resolves to that copy
+    while PyTorch later loads its own, and the two LLVM copies abort the process. vLLM starts its
+    own Python subprocesses, which inherit LD_LIBRARY_PATH; this process imports PyTorch first.
+    Nothing changes without a PyTorch ROCm wheel (NVIDIA, or a system-wide ROCm PyTorch).
+    """
+    spec = importlib.util.find_spec("_rocm_sdk_core")
+    if spec is None or not spec.submodule_search_locations:
+        return
+    lib = Path(spec.submodule_search_locations[0]) / "lib"
+    current = os.environ.get("LD_LIBRARY_PATH", "")
+    os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(path for path in (str(lib), current) if path)
+    import torch  # noqa: F401
+
+
+_prefer_wheel_rocm()
+
+# These import torch, so they come after the library path is set above.
+from ...lm import contract  # noqa: E402
+from .. import checkpoint_bits  # noqa: E402
+from ...lm.stages import LMStages, Paused, serve  # noqa: E402
+from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
+
+# The coordinator holds the decode while it renders a window; never longer than this.
+PAUSE_LIMIT_SECONDS = 15.0
+
+
+def configure_architecture(config, *, architecture, injection_path, vocab_split_limit=None):
+    """Give each core visit a native cache slot before vLLM allocates its caches."""
+    from .lm_loop import configure_loop
+
+    config = configure_loop(config, depth=2, injection_path=injection_path)
+    if hasattr(config, "text_config"):
+        config.architectures = [architecture]
+        config.ace_vocab_split_limit = vocab_split_limit
+    return config
+
+
+class AceMusicFlashLoopLM(LMStages):
+    """Use the release's shared plan → ABC → music-token session protocol with a native vLLM engine."""
+
+    def __init__(
+        self,
+        checkpoint,
+        *,
+        drafter=None,
+        apc=False,
+        async_stream=True,
+        enforce_eager=False,
+        kv_cache_memory_bytes=None,
+        gpu_memory_utilization=None,
+    ):
+        enable_plugin()
+        os.environ.setdefault("VLLM_USE_V2_MODEL_RUNNER", "1")
+        if os.environ["VLLM_USE_V2_MODEL_RUNNER"] == "0":
+            raise ValueError("The Flash ABC and music-token sampling recipe requires vLLM Model Runner V2")
+        try:
+            from vllm.v1.worker.gpu.sample.logits_processor.interface import LogitsProcessor  # noqa: F401
+        except ImportError as exc:
+            raise RuntimeError(
+                "The Flash LM requires Linux vLLM with the Model Runner V2 custom "
+                "logits processor interface. The reference build is 0.34.0rc1.dev1108."
+            ) from exc
+        from transformers import AutoTokenizer
+        from vllm import LLM, SamplingParams
+        from vllm.platforms import current_platform
+
+        from .lm_plugin import register
+
+        register()
+        checkpoint = Path(checkpoint).resolve()
+        self.Sampling = SamplingParams
+        self.apc = apc
+        self.context = 24576
+        self.stage_history = 0
+        self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, extra_special_tokens={})
+        self.first, self.last = contract.validate_music_tokenizer(self.tokenizer)
+        self.think_id = self.tokenizer.convert_tokens_to_ids("</think>")
+        self.text_limit = self.tokenizer.convert_tokens_to_ids("<|endoftext|>")
+        # Computation uses BF16 even when vLLM reads packed INT4/INT8 weight tensors.
+        bits = checkpoint_bits(checkpoint)
+        self.weight_precision = {4: "4-bit", 8: "8-bit", 16: "BF16"}.get(bits, "mixed")
+        architecture = NATIVE_ARCHITECTURE
+        options = {}
+        if current_platform.is_rocm():
+            architecture = AMD_ARCHITECTURE
+            os.environ.setdefault("VLLM_USE_BREAKABLE_CUDAGRAPH", "1")
+            options["attention_backend"] = "ROCM_AITER_UNIFIED_ATTN"
+        elif not current_platform.is_cuda():
+            raise RuntimeError("The native Flash vLLM worker requires a CUDA or ROCm GPU")
+        elif importlib.util.find_spec("flashinfer") is None:
+            # On Hopper and Blackwell (an RTX 50 series card too) vLLM picks FlashInfer's gated
+            # delta rule for prefill and fails without it, as in the Windows build. Its Triton
+            # kernel is what every other CUDA GPU uses.
+            options["additional_config"] = {"gdn_prefill_backend": "triton"}
+
+        if apc:
+            options["mamba_cache_mode"] = "align"
+        if kv_cache_memory_bytes is not None:
+            options["kv_cache_memory_bytes"] = kv_cache_memory_bytes
+        if gpu_memory_utilization is not None:
+            options["gpu_memory_utilization"] = gpu_memory_utilization
+        # ACEMUSIC_SPLIT_VOCAB=1 keeps the embedding's text rows off the GPU in the music
+        # stage (lm_vocab_split), on the native CUDA adapter. A drafter should then be one
+        # reduced by lm_reduce_drafter.py, or it brings a full table of its own.
+        self.split_vocab = os.environ.get("ACEMUSIC_SPLIT_VOCAB") == "1" and architecture == NATIVE_ARCHITECTURE
+        if self.split_vocab:
+            # vLLM then computes the input embeddings outside the compiled backbone.
+            options["enable_prompt_embeds"] = True
+        if drafter is not None:
+            # The released drafter verifies seven proposed tokens and one bonus token.
+            options["speculative_config"] = dict(
+                method="dspark",
+                model=str(Path(drafter).resolve()),
+                num_speculative_tokens=7,
+                draft_sample_method="probabilistic",
+                enable_adaptive_verification=False,
+            )
+            options["compilation_config"] = {"cudagraph_capture_sizes": [1, 2, 4, 8, 16, 24, 32]}
+        # The linear-attention layers carry a recurrent state from token to token. vLLM keeps
+        # it in the model's dtype by default; in BF16 it drifts over the thousands of music
+        # tokens of a song, and the model then no longer ends the song by itself.
+        options.update(
+            mamba_ssm_cache_dtype="float32",
+            model=str(checkpoint),
+            dtype="bfloat16",
+            tensor_parallel_size=1,
+            language_model_only=True,
+            max_model_len=self.context,
+            max_num_seqs=4,
+            max_num_batched_tokens=16384,
+            enable_prefix_caching=apc,
+            enforce_eager=enforce_eager,
+            hf_overrides=partial(
+                configure_architecture,
+                architecture=architecture,
+                injection_path=str(checkpoint / "loop/weights.safetensors"),
+                vocab_split_limit=self.text_limit if self.split_vocab else None,
+            ),
+            logits_processors=[
+                f"{__package__}.lm_vocab_limit:TextVocabLimit",
+                f"{__package__}.lm_window_penalty:StageWindowPenalty",
+            ],
+        )
+        if self.split_vocab:
+            options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
+        self.loop = None
+        if async_stream:
+            from vllm.engine.arg_utils import AsyncEngineArgs
+            from vllm.v1.engine.async_llm import AsyncLLM
+
+            async def start():
+                return AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+
+            self.loop = asyncio.new_event_loop()
+            self.engine = self.loop.run_until_complete(start())
+        else:
+            self.llm = LLM(**options)
+            self.engine = self.llm.llm_engine
+
+    def hold(self):
+        """Between the coordinator's "pause" and "resume" messages, freeze this request inside vLLM.
+
+        ``keep`` mode leaves the request, its sampler state and its KV cache in place, so
+        resuming continues the same token stream. A pause never outlasts PAUSE_LIMIT_SECONDS,
+        so a lost "resume" cannot hang a song.
+        """
+        now = perf_counter()
+        self.loop.run_until_complete(self.engine.pause_generation(mode="keep", clear_cache=False))
+        try:
+            while self.controls.hold.is_set() and perf_counter() - now < PAUSE_LIMIT_SECONDS:
+                sleep(0.005)
+        finally:
+            self.loop.run_until_complete(self.engine.resume_generation())
+        self.paused_seconds += perf_counter() - now
+
+    def outputs(self, request_id, prompt, sampling, cancel):
+        """Read native vLLM outputs, with one shared stage protocol for both engines."""
+        if self.loop is not None:
+            iterator = self.engine.generate(prompt, sampling, request_id)
+            try:
+                while True:
+                    if cancel.exists():
+                        raise Paused
+                    if self.controls.hold.is_set():
+                        self.hold()
+                    try:
+                        yield self.loop.run_until_complete(anext(iterator))
+                    except StopAsyncIteration:
+                        return
+            finally:
+                self.loop.run_until_complete(iterator.aclose())
+                self.loop.run_until_complete(self.engine.abort(request_id))
+        else:
+            self.engine.add_request(request_id, prompt, sampling)
+            try:
+                while self.engine.has_unfinished_requests():
+                    if cancel.exists():
+                        raise Paused
+                    yield from self.engine.step()
+            finally:
+                if self.engine.has_unfinished_requests():
+                    self.engine.abort_request(request_id)
+
+    def sample(self, state: dict, *, seed: int, limit: int, cancel, emit):
+        """Emit new IDs as soon as vLLM reports them and abort only this request."""
+        # The window penalty of a resumed stage starts from the IDs it has already emitted.
+        self.stage_history = len(state["ids"])
+        stage = state["stage"]
+        prefix = state["prefix"] + state["ids"]
+        remaining = min(limit - len(state["ids"]), self.context - len(prefix))
+        if remaining <= 0:
+            return "length", None
+
+        request_id = uuid4().hex
+        seen = 0
+        first_result = True
+        outputs = self.outputs(
+            request_id, {"prompt_token_ids": prefix}, self.sampling_params(stage, seed, remaining), cancel
+        )
+        with closing(outputs):
+            for request in outputs:
+                if request.request_id != request_id or not request.outputs:
+                    continue
+                output = request.outputs[0]
+                ids = list(output.token_ids[seen:])
+                if first_result:
+                    emit(
+                        "cache",
+                        stage=stage,
+                        candidate=len(prefix),
+                        hit=getattr(request, "num_cached_tokens", None),
+                        enabled=self.apc,
+                    )
+                    first_result = False
+                if ids:
+                    seen += len(ids)
+                    state["ids"].extend(ids)
+                    if stage == "music":
+                        codes = contract.raw_music_tokens_from_ids(
+                            ids, music_token_id_offset=self.first, music_token_id_max=self.last
+                        )
+                        state["music_tokens"].extend(codes)
+                        emit("delta", stage=stage, ids=ids, music_tokens=codes)
+                    else:
+                        text = self.decode(state["ids"])
+                        if stage == "abc":
+                            text = text.removesuffix("</abc>")
+                        emit("delta", stage=stage, ids=ids, text=text)
+                if request.finished:
+                    return output.finish_reason, output.stop_reason
+        raise RuntimeError("vLLM finished without a terminal output")
+
+    def close(self):
+        """Stop the engine's worker processes."""
+        if self.loop is not None:
+            self.engine.shutdown()
+
+    def sampling_params(self, stage, seed, remaining):
+        """Configure the distributions used to evaluate the released 128512 weights."""
+        chosen = self.sampling[stage]
+        params = dict(
+            seed=seed,
+            max_tokens=remaining,
+            temperature=chosen["temperature"],
+            top_k=chosen["top_k"],
+            top_p=chosen["top_p"],
+        )
+        # The window penalty and the score's text-only vocabulary are the two logits processors.
+        extra = {}
+        if chosen["window"]:
+            extra.update(
+                ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=self.stage_history
+            )
+        if stage == "plan":
+            stops = contract.cot_stop_token_ids(self.tokenizer)
+            params.update(stop_token_ids=sorted(stops), detokenize=False)
+        elif stage == "abc":
+            extra.update(ace_vocab_limit=self.text_limit)
+            params.update(stop=["</abc>"], include_stop_str_in_output=True)
+        else:
+            stops = contract.stop_token_ids(self.tokenizer)
+            params.update(stop_token_ids=sorted(stops), detokenize=False)
+        if self.split_vocab:
+            # Tells the model which rows of the embedding this request can emit.
+            extra.update(ace_stage=stage)
+        if extra:
+            params.update(extra_args=extra)
+        return self.Sampling(**params)
+
+
+def main():
+    """Start the resident vLLM language model."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True, type=Path)
+    parser.add_argument("--drafter", type=Path, help="DSpark checkpoint for a vLLM build with DSpark support")
+    parser.add_argument("--apc", action="store_true", help="enable vLLM prefix caching")
+    parser.add_argument("--kv-cache-memory-bytes", type=int)
+    parser.add_argument("--gpu-memory-utilization", type=float)
+    args = parser.parse_args()
+    serve(
+        lambda: AceMusicFlashLoopLM(
+            args.checkpoint,
+            drafter=args.drafter,
+            apc=args.apc,
+            kv_cache_memory_bytes=args.kv_cache_memory_bytes,
+            gpu_memory_utilization=args.gpu_memory_utilization,
+        ),
+        args.checkpoint,
+        backend="vllm",
+        apc=args.apc,
+    )
+
+
+if __name__ == "__main__":
+    main()
