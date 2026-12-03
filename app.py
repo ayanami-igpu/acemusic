@@ -35,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import acemusic  # noqa: E402
-from acemusic.audio_output import committed_pcm, processed_range, write_audio  # noqa: E402
+from acemusic.audio_output import committed_pcm, write_audio  # noqa: E402
 from acemusic.host.logging_setup import configure, get_logger  # noqa: E402
 from acemusic.options import validate_options  # noqa: E402
 from acemusic.session import Session  # noqa: E402
@@ -88,10 +88,11 @@ def models():
 
 
 def gpu_seconds(caption, lyrics, seconds, seed, score, *_):
-    """The GPU time a song asks for: loading, the plan, the optional score, then about
-    0.6 s of work per second of music, which leaves room on a busy card."""
+    """The GPU time a song asks for. On ZeroGPU a 60 s song took 22 s: 15 s to load the
+    models (every call is a new process) and 13 s to make it. The request keeps twice that
+    for a busy card and a first call that still compiles its kernels, plus a minute for a score."""
     seconds = float(seconds or DEFAULT_SECONDS)
-    return int(min(300, 45 + 0.6 * seconds + (60 if score else 0)))
+    return int(min(300, 40 + 0.4 * seconds + (60 if score else 0)))
 
 
 def gpu(function):
@@ -116,7 +117,9 @@ def describe(metadata):
 
 @gpu
 def compose(caption, lyrics, seconds, seed, score):
-    """Make one song and stream it: yields (stream chunk, status, plan, score, file)."""
+    """Make one song and stream it: yields (stream chunk, status, plan, score, song folder).
+
+    The listening master is written afterwards by ``master``, outside the GPU call."""
     try:
         options = validate_options(
             dict(
@@ -133,7 +136,7 @@ def compose(caption, lyrics, seconds, seed, score):
         )
     except ValueError as error:
         raise gr.Error(str(error)) from error
-    yield None, "Loading the models…" if loaded is None else "Starting…", "", "", None
+    yield None, "Loading the models…" if loaded is None else "Starting…", "", "", None, None
     from runner import InProcessPipeline
 
     session = Session(SONGS, options)
@@ -174,10 +177,11 @@ def compose(caption, lyrics, seconds, seed, score):
         audio = committed_pcm(session.pcm)
         chunk = None
         if len(audio) > sent:
-            chunk = (SAMPLE_RATE, np.asarray(processed_range(audio, sent, len(audio), 1.0)))
+            # Plain 16-bit samples: the master's loudness and soft clip need the whole song.
+            chunk = (SAMPLE_RATE, (np.clip(audio[sent:], -1, 1) * 32767).astype(np.int16))
             sent = len(audio)
         if chunk is not None or events:
-            yield chunk, f"{status} {sent / SAMPLE_RATE:.0f} s", plan, abc, None
+            yield chunk, f"{status} {sent / SAMPLE_RATE:.0f} s", plan, abc, None, None
         if finished:
             break
         time.sleep(0.25)
@@ -187,10 +191,20 @@ def compose(caption, lyrics, seconds, seed, score):
             (event.get("message", "") for event in reversed(session.events) if event["event"] == "error"), ""
         )
         raise gr.Error(f"The song stopped: {message or session.status}")
-    audio = committed_pcm(session.pcm)
-    path = session.directory / f"acemusic-{options['seed']}.flac"
+    seconds = session.timeline.committed / SAMPLE_RATE
+    yield None, f"Writing the file: {seconds:.0f} s, seed {options['seed']}…", plan, abc, None, str(session.directory)
+
+
+def master(song):
+    """The downloadable FLAC, with the service's loudness and soft clip, on the CPU."""
+    if not song:
+        return None, gr.skip()
+    folder = Path(song)
+    seed = json.loads((folder / "events.jsonl").read_text(encoding="utf-8").splitlines()[0]).get("seed", "")
+    audio = committed_pcm(folder / "audio.f32")
+    path = folder / f"acemusic-{seed}.flac"
     write_audio(np.asarray(audio), path, "flac")
-    yield None, f"Done: {len(audio) / SAMPLE_RATE:.0f} s, seed {options['seed']}", plan, abc, str(path)
+    return str(path), f"Done: {len(audio) / SAMPLE_RATE:.0f} s, seed {seed}"
 
 
 def example(language):
@@ -267,12 +281,13 @@ with gr.Blocks(title="ACE Music V1 Flash") as demo:
             file = gr.File(label="Download (FLAC)", interactive=False)
             abc = gr.Code(label="Score (ABC)", language=None, interactive=False, lines=8)
     shuffle.click(example, language, [caption, lyrics])
+    song = gr.State()
     go.click(
         compose,
         [caption, lyrics, seconds, seed, score],
-        [player, status, plan, abc, file],
+        [player, status, plan, abc, file, song],
         concurrency_limit=1,
-    )
+    ).then(master, song, [file, status])
 
 demo.queue(max_size=20)
 
