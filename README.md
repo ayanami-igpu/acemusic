@@ -42,7 +42,7 @@ The page can sit inside another site, such as acemusic.ai's demo page, as an ifr
 <iframe src="https://sayoyo-flash-demo.hf.space/?embed=1" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
 ```
 
-Embedded, it leaves out its header and its link to acemusic.ai; it does so with `?embed` in its address, inside a frame of any site but huggingface.co, or as a web component. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
+Embedded, it leaves out its header with the link to acemusic.ai, Gradio's footer and, in a frame, the badge Hugging Face adds to a Space opened at its own address; it does so with `?embed` in its address, inside a frame of any site but huggingface.co, or as a web component. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
 
 ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
 

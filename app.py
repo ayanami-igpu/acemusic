@@ -415,7 +415,7 @@ gradio-app, .gradio-container { background:#000 !important }
 .gradio-container { max-width:1280px !important; width:100% !important; margin:0 auto !important; padding:16px 20px 28px !important; font-weight:300 }
 .gradio-container * { font-weight:300 }
 .gradio-container footer { opacity:.5 }
-.gradio-container.ace-embedded #ace-topbar { display:none !important }
+.gradio-container.ace-embedded #ace-topbar, .gradio-container.ace-embedded footer { display:none !important }
 
 #ace-topbar .html-container { padding:0 !important }
 #ace-topbar .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 4px 6px }
@@ -532,9 +532,11 @@ THEME = gr.themes.Base(
 # Runs once the page has loaded. acemusic.ai is dark only, so the page is dark whatever the
 # visitor's Hugging Face theme: the class goes on Gradio's own elements, never on <body>, so a
 # page that embeds this one as a web component keeps its own. The page also knows when it is
-# embedded, and then leaves out its header (the embedding page has its own): with ?embed in
-# its address, inside a frame of any site but huggingface.co (whose Space page frames it too,
-# and there the header and its link to acemusic.ai stay), or as a web component.
+# embedded, and then leaves out its header (the embedding page has its own) and Gradio's footer:
+# with ?embed in its address, inside a frame of any site but huggingface.co (whose Space page
+# frames it too, and there the header and its link to acemusic.ai stay), or as a web component.
+# In a frame it also hides the badge Hugging Face adds to a Space opened at its own address
+# (#huggingface-space-header, outside Gradio's container); the frame's document is this page's.
 LOOK = """() => {
   const roots = document.querySelectorAll('gradio-app, .gradio-container');
   roots.forEach((element) => element.classList.add('dark'));
@@ -544,6 +546,11 @@ LOOK = """() => {
   const component = document.querySelector('gradio-app[src], gradio-app[space]') !== null;
   if (asked || component || (framed && !onHub)) {
     document.querySelectorAll('.gradio-container').forEach((element) => element.classList.add('ace-embedded'));
+  }
+  if (!component && (asked || (framed && !onHub))) {
+    const style = document.createElement('style');
+    style.textContent = '#huggingface-space-header { display: none !important; }';
+    document.head.appendChild(style);
   }
 }"""
 
