@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 from queue import Queue
-from threading import Lock, Thread
+from threading import Lock, RLock, Thread
 import traceback
 
 from acemusic.backend.audio import audio_handler
@@ -20,6 +20,34 @@ from acemusic.pipeline import Pipeline
 from acemusic.process import Worker
 
 log = get_logger("space")
+
+
+def serialize_autotuning():
+    """One Triton autotuned launch at a time in this process.
+
+    Triton's ``Autotuner`` keeps the arguments of the launch it is tuning on the kernel object
+    (``nargs``) and clears them when it is done. Here the language model's prefill and the
+    DiT's condition encoder run ``fla``'s gated delta rule in two threads; when both tune the
+    same kernel (on a GPU process without an autotuning cache) one reads ``nargs`` the other
+    has just cleared, and the song fails with "'NoneType' object is not a mapping". The
+    service never meets this: its models run in separate processes. The lock is re-entrant
+    because ``fla``'s autotuner calls Triton's from its own ``run``.
+    """
+    try:
+        from triton.runtime import autotuner
+    except ImportError:
+        return
+    if getattr(autotuner.Autotuner.run, "serialized", False):
+        return
+    lock = RLock()
+    run = autotuner.Autotuner.run
+
+    def locked(self, *args, **kwargs):
+        with lock:
+            return run(self, *args, **kwargs)
+
+    locked.serialized = True
+    autotuner.Autotuner.run = locked
 
 
 def plain(message):
@@ -150,6 +178,7 @@ class Models:
         from acemusic.backend.pytorch.dit import AceMusicFlashDiT
         from acemusic.backend.pytorch.worker import select_device, take_turns
 
+        serialize_autotuning()
         self.device = select_device(None)
         self.lm_backend = lm_backend
         log.info("loading the models from {} onto {}", models, self.device)
