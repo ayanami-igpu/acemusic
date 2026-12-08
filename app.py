@@ -529,30 +529,53 @@ THEME = gr.themes.Base(
     button_secondary_text_color_dark="#ffffff",
 )
 
+# The sites whose pages may embed this one without its header (with the link to acemusic.ai),
+# Gradio's footer and the badge Hugging Face adds to a Space opened at its own address; their
+# subdomains too. Anywhere else, embedded or not, the page shows all of them.
+EMBED_HOSTS = [
+    host.strip().lower()
+    for host in os.environ.get("ACEMUSIC_EMBED_HOSTS", "acemusic.ai").split(",")
+    if host.strip()
+]
+
 # Runs once the page has loaded. acemusic.ai is dark only, so the page is dark whatever the
 # visitor's Hugging Face theme: the class goes on Gradio's own elements, never on <body>, so a
-# page that embeds this one as a web component keeps its own. The page also knows when it is
-# embedded, and then leaves out its header (the embedding page has its own) and Gradio's footer:
-# with ?embed in its address, inside a frame of any site but huggingface.co (whose Space page
-# frames it too, and there the header and its link to acemusic.ai stay), or as a web component.
-# In a frame it also hides the badge Hugging Face adds to a Space opened at its own address
-# (#huggingface-space-header, outside Gradio's container); the frame's document is this page's.
+# page that embeds this one as a web component keeps its own.
+#
+# The page is "at home" when a page of EMBED_HOSTS embeds it: in a frame, the frame's parent
+# (location.ancestorOrigins, which the parent cannot change; the referrer where a browser lacks
+# it, which a parent can withhold but not forge); as a web component, the page it runs in. At
+# home it leaves out its header and Gradio's footer, and in a frame also the Hugging Face badge,
+# which sits outside Gradio's container in the frame's own document.
 LOOK = """() => {
-  const roots = document.querySelectorAll('gradio-app, .gradio-container');
-  roots.forEach((element) => element.classList.add('dark'));
-  const framed = window.self !== window.top;
-  const onHub = /^https:\\/\\/huggingface\\.co\\//.test(document.referrer);
-  const asked = new URLSearchParams(window.location.search).has('embed');
+  const hosts = HOSTS;
+  const allowed = (address) => {
+    try {
+      const host = new URL(address).hostname.toLowerCase();
+      return hosts.some((name) => host === name || host.endsWith('.' + name));
+    } catch (error) {
+      return false;
+    }
+  };
+  document.querySelectorAll('gradio-app, .gradio-container').forEach((element) => element.classList.add('dark'));
   const component = document.querySelector('gradio-app[src], gradio-app[space]') !== null;
-  if (asked || component || (framed && !onHub)) {
-    document.querySelectorAll('.gradio-container').forEach((element) => element.classList.add('ace-embedded'));
+  const framed = window.self !== window.top;
+  let home = false;
+  if (component) {
+    home = allowed(window.location.href);
+  } else if (framed) {
+    const ancestors = window.location.ancestorOrigins;
+    home = ancestors && ancestors.length ? allowed(ancestors[ancestors.length - 1]) && allowed(ancestors[0])
+                                         : allowed(document.referrer);
   }
-  if (!component && (asked || (framed && !onHub))) {
+  if (!home) return;
+  document.querySelectorAll('.gradio-container').forEach((element) => element.classList.add('ace-embedded'));
+  if (framed && !component) {
     const style = document.createElement('style');
     style.textContent = '#huggingface-space-header { display: none !important; }';
     document.head.appendChild(style);
   }
-}"""
+}""".replace("HOSTS", json.dumps(EMBED_HOSTS))
 
 # Style tags a visitor can add to the description, as acemusic.ai offers under its Style box.
 TAGS = ["synth pop", "dream pop", "hip hop", "bossa nova", "rock", "ambient", "jazz", "female vocals"]

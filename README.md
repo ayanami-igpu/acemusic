@@ -33,16 +33,17 @@ This Space runs on ZeroGPU. The language model runs on the captured-graph PyTorc
 | `ACEMUSIC_LM_BACKEND` | `nanovllm` | `nanovllm`, or `transformers` for the portable baseline |
 | `ACEMUSIC_MODELS` | | A local folder with the models, instead of downloading them |
 | `ACEMUSIC_SHEETSAGE2` | | A local folder with `SheetSage2/` and `MERT-v2-FullSong/`, instead of downloading them |
+| `ACEMUSIC_EMBED_HOSTS` | `acemusic.ai` | Comma-separated sites (with their subdomains) whose pages embed this one without its header, footer and badge |
 
 ## Embedding
 
-The page can sit inside another site, such as acemusic.ai's demo page, as an iframe or a Gradio web component:
+acemusic.ai's demo page embeds this one, as an iframe or a Gradio web component:
 
 ```html
-<iframe src="https://sayoyo-flash-demo.hf.space/?embed=1" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
+<iframe src="https://sayoyo-flash-demo.hf.space/" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
 ```
 
-Embedded, it leaves out its header with the link to acemusic.ai, Gradio's footer and, in a frame, the badge Hugging Face adds to a Space opened at its own address; it does so with `?embed` in its address, inside a frame of any site but huggingface.co, or as a web component. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
+Embedded by a page of `ACEMUSIC_EMBED_HOSTS`, it leaves out its header with the link to acemusic.ai, Gradio's footer and, in a frame, the badge Hugging Face adds to a Space opened at its own address. It tells from the frame's parent (`location.ancestorOrigins`, or the referrer in a browser without it) or, as a web component, from the page it runs in. Embedded by any other site, and on huggingface.co, it shows all of them. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
 
 ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
 
