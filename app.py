@@ -472,11 +472,18 @@ footer { opacity:.5 }
 }
 """
 
+# Unbounded comes from Google Fonts through HEAD. The theme names it as a plain font: Gradio's
+# launch compares the theme with its built-in ones when analytics are on (as on a Space), and
+# that comparison fails on a gr.themes.GoogleFont.
+HEAD = (
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;700&display=swap">'
+)
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.blue,
     neutral_hue=gr.themes.colors.neutral,
     radius_size=gr.themes.sizes.radius_lg,
-    font=[gr.themes.GoogleFont("Unbounded", weights=(300, 400, 700)), "-apple-system", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+    font=["Unbounded", "-apple-system", "PingFang SC", "Microsoft YaHei", "sans-serif"],
 ).set(
     body_background_fill="#000000",
     body_background_fill_dark="#000000",
@@ -620,4 +627,4 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
 demo.queue(max_size=20)
 
 if __name__ == "__main__":
-    demo.launch(theme=THEME, css=CSS, js=DARK, ssr_mode=False)
+    demo.launch(theme=THEME, css=CSS, js=DARK, head=HEAD, ssr_mode=False)
