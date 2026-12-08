@@ -54,6 +54,10 @@ REPOSITORY = os.environ.get("ACEMUSIC_REPOSITORY", "ACE-Music/ACE-Music-V1-Flash
 LM = os.environ.get("ACEMUSIC_LM", "lm-int4")
 LM_BACKEND = os.environ.get("ACEMUSIC_LM_BACKEND", "nanovllm")
 ON_SPACE = os.environ.get("SPACE_ID") is not None
+if ON_SPACE:
+    # TorchInductor fails under ZeroGPU's CUDA wrapper ("Handler already registered for
+    # _cuda_exchangeDevice") and the decoder would fall back after a failed attempt.
+    os.environ.setdefault("ACEMUSIC_COMPILE", "0")
 # A Space visitor's song is capped so that one call fits the GPU time it asks for.
 LONGEST = 240
 DEFAULT_SECONDS = 120
@@ -91,7 +95,9 @@ def sheetsage2_folder() -> Path:
 # service, it runs in an environment of its own, one process per song. That environment holds
 # only the packages whose versions differ and finds every other one (torch, numpy, ...) in
 # this interpreter's, which a .pth file appends after its own.
-SHEETSAGE2_PACKAGES = ["transformers==4.45.2", "tokenizers==0.20.3", "huggingface-hub==0.36.0"]
+# setuptools as SheetSage2's requirements pin it: pretty_midi 0.2.10 imports pkg_resources,
+# which a new environment does not have.
+SHEETSAGE2_PACKAGES = ["transformers==4.45.2", "tokenizers==0.20.3", "huggingface-hub==0.36.0", "setuptools==78.1.1"]
 RUNNER = Path(acemusic.__file__).parent / "cover" / "sheetsage2_runner.py"
 
 
@@ -114,10 +120,25 @@ def sheetsage2_python() -> Path:
     ).stdout.strip()
     parents = [path for path in sys.path if path.endswith("site-packages")]
     (Path(purelib) / "acemusic-parent.pth").write_text("\n".join(parents) + "\n", encoding="utf-8")
-    subprocess.run(
-        [str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *SHEETSAGE2_PACKAGES],
-        check=True,
+    # pip compares these against every package it sees through the .pth file and reports
+    # the intended version differences as conflicts; its output is shown only on failure.
+    install = subprocess.run(
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            "--disable-pip-version-check",
+            "--root-user-action=ignore",
+            *SHEETSAGE2_PACKAGES,
+        ],
+        capture_output=True,
+        text=True,
     )
+    if install.returncode:
+        log.error("SheetSage2 environment failed:\n{}", (install.stdout + install.stderr)[-4000:])
+        install.check_returncode()
     (env / "ready").write_text("", encoding="utf-8")
     log.info("SheetSage2 environment ready in {:.1f} s: {}", time.perf_counter() - started, env)
     return python
