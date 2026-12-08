@@ -34,4 +34,16 @@ This Space runs on ZeroGPU. The language model runs on the captured-graph PyTorc
 | `ACEMUSIC_MODELS` | | A local folder with the models, instead of downloading them |
 | `ACEMUSIC_SHEETSAGE2` | | A local folder with `SheetSage2/` and `MERT-v2-FullSong/`, instead of downloading them |
 
+## Embedding
+
+The page can sit inside another site, such as acemusic.ai's demo page, as an iframe or a Gradio web component:
+
+```html
+<iframe src="https://sayoyo-flash-demo.hf.space/?embed=1" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
+```
+
+Embedded, it leaves out its header and its link to acemusic.ai; it does so with `?embed` in its address, inside a frame of any site but huggingface.co, or as a web component. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
+
+ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
+
 The files of this Space are built from the repository by `python src/tools/build_space.py`; edit them there, not here.

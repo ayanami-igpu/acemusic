@@ -406,69 +406,70 @@ LANGUAGES = ["any", *sorted({item["language"] for item in EXAMPLES})]
 # lyrics, style, advanced settings, Generate) and the song. Heights are fixed, not taken from
 # the window: on a Space the page sits in an iframe that grows with its content.
 CSS = """
-:root, .dark {
+.gradio-container {
   --ace-main:#2950ff; --ace-main-light:#94a8ff; --ace-pane:#101010; --ace-lite:#1d1d1d;
   --ace-bright:#2c2c2c; --ace-hover:#3a3a3a; --ace-muted:rgba(255,255,255,.5);
   --ace-grad:radial-gradient(ellipse 50% 170% at 50% 50%, #0040ff 0%, #0d5cfd 25%, #1979fb 50%, #32b3f8 100%);
 }
-body, gradio-app, .gradio-container { background:#000 !important }
+gradio-app, .gradio-container { background:#000 !important }
 .gradio-container { max-width:1280px !important; width:100% !important; margin:0 auto !important; padding:16px 20px 28px !important; font-weight:300 }
 .gradio-container * { font-weight:300 }
-footer { opacity:.5 }
+.gradio-container footer { opacity:.5 }
+.gradio-container.ace-embedded #ace-topbar { display:none !important }
 
-#topbar .html-container { padding:0 !important }
-#topbar .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 4px 6px }
-#topbar .brand { display:flex; align-items:center; gap:10px; min-width:0; overflow:hidden }
-#topbar .logo { font-size:18px; font-weight:700 !important; letter-spacing:-.01em; white-space:nowrap }
-#topbar .model { font-size:11px; color:var(--ace-main-light); border:1px solid rgba(148,168,255,.35); border-radius:12px; padding:3px 10px; white-space:nowrap }
-#topbar .tagline { color:var(--ace-muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#topbar a { flex:0 0 auto; text-decoration:none; color:#fff; background:var(--ace-lite); border-radius:20px; padding:9px 16px; font-size:12px; white-space:nowrap }
-#topbar a:hover { background:var(--ace-hover) }
+#ace-topbar .html-container { padding:0 !important }
+#ace-topbar .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 4px 6px }
+#ace-topbar .brand { display:flex; align-items:center; gap:10px; min-width:0; overflow:hidden }
+#ace-topbar .logo { font-size:18px; font-weight:700 !important; letter-spacing:-.01em; white-space:nowrap }
+#ace-topbar .model { font-size:11px; color:var(--ace-main-light); border:1px solid rgba(148,168,255,.35); border-radius:12px; padding:3px 10px; white-space:nowrap }
+#ace-topbar .tagline { color:var(--ace-muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#ace-topbar a { flex:0 0 auto; text-decoration:none; color:#fff; background:var(--ace-lite); border-radius:20px; padding:9px 16px; font-size:12px; white-space:nowrap }
+#ace-topbar a:hover { background:var(--ace-hover) }
 
-.pane { background:var(--ace-pane) !important; border:0 !important; border-radius:30px !important; padding:26px 20px 20px !important; gap:12px !important }
-.pane .form { background:transparent !important; border:0 !important; box-shadow:none !important; gap:12px !important }
-.pane-title h2 { font-size:16px !important; font-weight:400 !important; margin:0 0 2px 2px !important }
+.ace-pane { background:var(--ace-pane) !important; border:0 !important; border-radius:30px !important; padding:26px 20px 20px !important; gap:12px !important }
+.ace-pane .form { background:transparent !important; border:0 !important; box-shadow:none !important; gap:12px !important }
+.ace-pane-title h2 { font-size:16px !important; font-weight:400 !important; margin:0 0 2px 2px !important }
 
-.cbox { background:#000 !important; border:1px solid var(--ace-bright) !important; border-radius:20px !important; padding:14px 16px 12px !important; box-shadow:none !important }
-.cbox label > span, .cbox [data-testid="block-info"], .cbox .label-wrap span { font-size:12px !important; color:#fff !important; background:none !important; border:0 !important; padding:0 !important }
-.cbox textarea, .cbox input { background:transparent !important; border:0 !important; box-shadow:none !important; padding:6px 0 0 !important; font-size:12px !important; line-height:1.65 !important; color:#fff !important }
-.cbox textarea::placeholder { color:rgba(255,255,255,.35) }
-#caption textarea { height:92px !important; overflow-y:auto !important }
-#lyrics textarea { height:236px !important; overflow-y:auto !important }
-#cover { padding:10px 12px !important }
-#cover .upload-container { padding-top:22px }
-.song .empty.large { min-height:88px !important; height:88px !important }
-#cover .upload-container .wrap, #cover button.center { min-height:124px !important; height:124px !important }
+.ace-cbox { background:#000 !important; border:1px solid var(--ace-bright) !important; border-radius:20px !important; padding:14px 16px 12px !important; box-shadow:none !important }
+.ace-cbox label > span, .ace-cbox [data-testid="block-info"], .ace-cbox .label-wrap span { font-size:12px !important; color:#fff !important; background:none !important; border:0 !important; padding:0 !important }
+.ace-cbox textarea, .ace-cbox input { background:transparent !important; border:0 !important; box-shadow:none !important; padding:6px 0 0 !important; font-size:12px !important; line-height:1.65 !important; color:#fff !important }
+.ace-cbox textarea::placeholder { color:rgba(255,255,255,.35) }
+#ace-caption textarea { height:92px !important; overflow-y:auto !important }
+#ace-lyrics textarea { height:236px !important; overflow-y:auto !important }
+#ace-cover { padding:10px 12px !important }
+#ace-cover .upload-container { padding-top:22px }
+.ace-song .empty.large { min-height:88px !important; height:88px !important }
+#ace-cover .upload-container .wrap, #ace-cover button.center { min-height:124px !important; height:124px !important }
 
-#chips { flex-wrap:wrap !important; gap:6px !important; align-items:center }
-.chip { flex:0 0 auto !important; min-width:0 !important; width:auto !important; height:30px !important; padding:0 12px !important; border-radius:15px !important; background:transparent !important; border:1px solid rgba(255,255,255,.14) !important; color:rgba(255,255,255,.72) !important; font-size:11px !important; box-shadow:none !important }
-.chip:hover { color:#fff !important; border-color:rgba(255,255,255,.4) !important }
-#surprise { color:#fff !important; background:var(--ace-lite) !important; border-color:transparent !important }
-#language { flex:0 0 auto !important; min-width:88px !important; max-width:110px }
-#language .wrap, #language input { background:transparent !important; border-radius:15px !important; font-size:11px !important; min-height:30px !important; height:30px !important }
+#ace-chips { flex-wrap:wrap !important; gap:6px !important; align-items:center }
+.ace-chip { flex:0 0 auto !important; min-width:0 !important; width:auto !important; height:30px !important; padding:0 12px !important; border-radius:15px !important; background:transparent !important; border:1px solid rgba(255,255,255,.14) !important; color:rgba(255,255,255,.72) !important; font-size:11px !important; box-shadow:none !important }
+.ace-chip:hover { color:#fff !important; border-color:rgba(255,255,255,.4) !important }
+#ace-surprise { color:#fff !important; background:var(--ace-lite) !important; border-color:transparent !important }
+#ace-language { flex:0 0 auto !important; min-width:88px !important; max-width:110px }
+#ace-language .wrap, #ace-language input { background:transparent !important; border-radius:15px !important; font-size:11px !important; min-height:30px !important; height:30px !important }
 
-.advanced { background:#000 !important; border:1px solid var(--ace-bright) !important; border-radius:20px !important; padding:4px 16px !important }
-.advanced > button, .advanced .label-wrap { font-size:12px !important; color:#fff !important }
-.advanced .block { background:transparent !important; border:0 !important; box-shadow:none !important }
-.advanced input[type=number] { background:var(--ace-lite) !important; border:0 !important; border-radius:12px !important }
+.ace-advanced { background:#000 !important; border:1px solid var(--ace-bright) !important; border-radius:20px !important; padding:4px 16px !important }
+.ace-advanced > button, .ace-advanced .label-wrap { font-size:12px !important; color:#fff !important }
+.ace-advanced .block { background:transparent !important; border:0 !important; box-shadow:none !important }
+.ace-advanced input[type=number] { background:var(--ace-lite) !important; border:0 !important; border-radius:12px !important }
 
-#compose { width:100%; height:48px !important; min-height:48px !important; border:0 !important; border-radius:20px !important; background:var(--ace-main) !important; color:#fff !important; font-size:14px !important; box-shadow:none !important }
-#compose:hover { background:var(--ace-grad) !important }
+#ace-compose { width:100%; height:48px !important; min-height:48px !important; border:0 !important; border-radius:20px !important; background:var(--ace-main) !important; color:#fff !important; font-size:14px !important; box-shadow:none !important }
+#ace-compose:hover { background:var(--ace-grad) !important }
 
-.song label > span, .song [data-testid="block-info"] { font-size:12px !important; color:#fff !important; background:none !important; border:0 !important }
-#status, .song #status { background:transparent !important; border:0 !important; color:var(--ace-muted); font-variant-numeric:tabular-nums; min-height:20px; padding:0 4px !important; font-size:12px }
-#status .prose { font-size:12px; color:var(--ace-muted) }
-#plan textarea, #plan input { background:transparent !important; border:0 !important; font-size:12px !important }
-#fine-print, .song #fine-print { background:transparent !important; border:0 !important; padding:0 4px !important }
-#fine-print .prose { font-size:11px; color:rgba(255,255,255,.35) }
-#fine-print a { color:rgba(255,255,255,.55) }
+.ace-song label > span, .ace-song [data-testid="block-info"] { font-size:12px !important; color:#fff !important; background:none !important; border:0 !important }
+#ace-status, .ace-song #ace-status { background:transparent !important; border:0 !important; color:var(--ace-muted); font-variant-numeric:tabular-nums; min-height:20px; padding:0 4px !important; font-size:12px }
+#ace-status .prose { font-size:12px; color:var(--ace-muted) }
+#ace-plan textarea, #ace-plan input { background:transparent !important; border:0 !important; font-size:12px !important }
+#ace-fine-print, .ace-song #ace-fine-print { background:transparent !important; border:0 !important; padding:0 4px !important }
+#ace-fine-print .prose { font-size:11px; color:rgba(255,255,255,.35) }
+#ace-fine-print a { color:rgba(255,255,255,.55) }
 
 @media (max-width: 760px) {
   .gradio-container { padding:10px !important }
-  #topbar .tagline, #topbar .model, #topbar .long { display:none }
-  #topbar .logo { font-size:16px }
-  #topbar a { padding:7px 12px; font-size:11px }
-  .pane { border-radius:24px !important; padding:20px 14px 14px !important }
+  #ace-topbar .tagline, #ace-topbar .model, #ace-topbar .long { display:none }
+  #ace-topbar .logo { font-size:16px }
+  #ace-topbar a { padding:7px 12px; font-size:11px }
+  .ace-pane { border-radius:24px !important; padding:20px 14px 14px !important }
 }
 """
 
@@ -528,8 +529,23 @@ THEME = gr.themes.Base(
     button_secondary_text_color_dark="#ffffff",
 )
 
-# acemusic.ai is dark only; the page follows it whatever the visitor's Hugging Face theme.
-DARK = "() => { document.body.classList.add('dark'); }"
+# Runs once the page has loaded. acemusic.ai is dark only, so the page is dark whatever the
+# visitor's Hugging Face theme: the class goes on Gradio's own elements, never on <body>, so a
+# page that embeds this one as a web component keeps its own. The page also knows when it is
+# embedded, and then leaves out its header (the embedding page has its own): with ?embed in
+# its address, inside a frame of any site but huggingface.co (whose Space page frames it too,
+# and there the header and its link to acemusic.ai stay), or as a web component.
+LOOK = """() => {
+  const roots = document.querySelectorAll('gradio-app, .gradio-container');
+  roots.forEach((element) => element.classList.add('dark'));
+  const framed = window.self !== window.top;
+  const onHub = /^https:\\/\\/huggingface\\.co\\//.test(document.referrer);
+  const asked = new URLSearchParams(window.location.search).has('embed');
+  const component = document.querySelector('gradio-app[src], gradio-app[space]') !== null;
+  if (asked || component || (framed && !onHub)) {
+    document.querySelectorAll('.gradio-container').forEach((element) => element.classList.add('ace-embedded'));
+  }
+}"""
 
 # Style tags a visitor can add to the description, as acemusic.ai offers under its Style box.
 TAGS = ["synth pop", "dream pop", "hip hop", "bossa nova", "rock", "ambient", "jazz", "female vocals"]
@@ -550,26 +566,26 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
         '<div class="bar"><div class="brand"><span class="logo">ACE Music</span><span class="model">V1 Flash</span>'
         '<span class="tagline">Full songs from a description and lyrics, streamed while they are made</span></div>'
         '<a href="https://acemusic.ai/create/" target="_blank" rel="noopener"><span class="long">More on </span>acemusic.ai ↗</a></div>',
-        elem_id="topbar",
+        elem_id="ace-topbar",
         padding=False,
     )
     with gr.Row(equal_height=False):
-        with gr.Column(scale=5, min_width=320, elem_classes="pane"):
-            gr.Markdown("## Create", elem_classes="pane-title")
+        with gr.Column(scale=5, min_width=320, elem_classes="ace-pane"):
+            gr.Markdown("## Create", elem_classes="ace-pane-title")
             cover = gr.Audio(
                 label="Audio · cover a song (optional)",
                 sources=["upload"],
                 type="filepath",
-                elem_id="cover",
-                elem_classes="cbox",
+                elem_id="ace-cover",
+                elem_classes="ace-cbox",
             )
             lyrics = gr.Textbox(
                 label="Lyrics",
                 value=first[1],
                 lines=12,
                 max_lines=12,
-                elem_id="lyrics",
-                elem_classes="cbox",
+                elem_id="ace-lyrics",
+                elem_classes="ace-cbox",
                 placeholder="Type in your lyrics here, or leave it empty for an instrumental",
             )
             caption = gr.Textbox(
@@ -577,41 +593,41 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
                 value=first[0],
                 lines=4,
                 max_lines=4,
-                elem_id="caption",
-                elem_classes="cbox",
+                elem_id="ace-caption",
+                elem_classes="ace-cbox",
                 placeholder="dream pop, dreamy, synth pads, breathy vocals, reverb-heavy",
             )
-            with gr.Row(elem_id="chips"):
-                shuffle = gr.Button("Surprise me", size="sm", elem_id="surprise", elem_classes="chip")
+            with gr.Row(elem_id="ace-chips"):
+                shuffle = gr.Button("Surprise me", size="sm", elem_id="ace-surprise", elem_classes="ace-chip")
                 language = gr.Dropdown(
                     LANGUAGES,
                     value="en",
                     label="Example language",
                     show_label=False,
                     container=False,
-                    elem_id="language",
+                    elem_id="ace-language",
                 )
-                tags = [gr.Button(tag, size="sm", elem_classes="chip") for tag in TAGS]
-            with gr.Accordion("Advanced", open=False, elem_classes="advanced"):
+                tags = [gr.Button(tag, size="sm", elem_classes="ace-chip") for tag in TAGS]
+            with gr.Accordion("Advanced", open=False, elem_classes="ace-advanced"):
                 seconds = gr.Slider(30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Length (seconds)")
                 seed = gr.Number(value=-1, precision=0, label="Seed (−1: random)")
                 score = gr.Checkbox(value=False, label="Write a score (ABC) first: slower")
-            go = gr.Button("Generate", variant="primary", elem_id="compose")
-        with gr.Column(scale=7, min_width=320, elem_classes=["pane", "song"]):
-            gr.Markdown("## Your song", elem_classes="pane-title")
-            status = gr.Markdown(elem_id="status")
-            player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False, elem_classes="cbox")
-            plan = gr.Textbox(label="Plan", interactive=False, elem_id="plan", elem_classes="cbox")
+            go = gr.Button("Generate", variant="primary", elem_id="ace-compose")
+        with gr.Column(scale=7, min_width=320, elem_classes=["ace-pane", "ace-song"]):
+            gr.Markdown("## Your song", elem_classes="ace-pane-title")
+            status = gr.Markdown(elem_id="ace-status")
+            player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False, elem_classes="ace-cbox")
+            plan = gr.Textbox(label="Plan", interactive=False, elem_id="ace-plan", elem_classes="ace-cbox")
             file = gr.File(
-                label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=96, elem_classes="cbox"
+                label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=96, elem_classes="ace-cbox"
             )
-            with gr.Accordion("Score (ABC)", open=False, elem_classes="advanced"):
+            with gr.Accordion("Score (ABC)", open=False, elem_classes="ace-advanced"):
                 abc = gr.Code(show_label=False, language=None, interactive=False, lines=12, max_lines=12)
             gr.Markdown(
                 "A cover keeps the melody and chords of the song you upload; "
                 "[SheetSage2](https://huggingface.co/m-a-p/SheetSage2) transcribes it, and its weights are "
                 "CC BY-NC 4.0, so covers are for non-commercial use.",
-                elem_id="fine-print",
+                elem_id="ace-fine-print",
             )
     shuffle.click(example, language, [caption, lyrics])
     for button, tag in zip(tags, TAGS):
@@ -627,4 +643,4 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
 demo.queue(max_size=20)
 
 if __name__ == "__main__":
-    demo.launch(theme=THEME, css=CSS, js=DARK, head=HEAD, ssr_mode=False)
+    demo.launch(theme=THEME, css=CSS, js=LOOK, head=HEAD, ssr_mode=False)
