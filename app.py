@@ -400,32 +400,75 @@ def example(language):
 
 LANGUAGES = ["any", *sorted({item["language"] for item in EXAMPLES})]
 
-# The look of the web page (src/web/style.css): a black ground, dark rounded panels, one blue.
-# Three columns across the window's width: the description and settings with Create, the
-# lyrics, and the song. Every height is fixed, not taken from the window: on a Space the page
-# sits in an iframe that grows with its content, so 100vh is the page's own height there. The
-# whole form stays under 500 px, which fits a laptop screen below the Space's own header.
+# The look of acemusic.ai: a black ground, #101010 panes with 30 px corners, black fields with
+# a #2c2c2c line and 20 px corners, Unbounded at weight 300, outlined tag chips and one blue
+# (#2950ff). Two panes, as acemusic.ai's Create page lays them out: the form (audio to cover,
+# lyrics, style, advanced settings, Generate) and the song. Heights are fixed, not taken from
+# the window: on a Space the page sits in an iframe that grows with its content.
 CSS = """
-:root, .dark { --signal:#2f5bff }
-.gradio-container { max-width:1680px !important; width:100% !important; margin:0 auto !important; padding:12px 24px !important }
-#title { margin:0 0 2px }
-#title h1 { display:inline; font-size:22px; font-weight:700; letter-spacing:-.01em; margin:0 14px 0 0 }
-#title p { display:inline; color:#8e8e8e; margin:0 }
-.panel { background:#131313 !important; border:0 !important; border-radius:24px !important; padding:14px !important; gap:10px !important }
-#compose { background:#2f5bff !important; color:#fff !important; font-weight:600; border-radius:999px !important; min-height:44px }
-#examples { align-items:center; gap:8px; flex-wrap:nowrap !important }
-#examples-label { flex:1 1 0 !important; color:#8e8e8e; min-width:0 !important }
-#examples-label p { margin:0; white-space:nowrap }
-#caption textarea { height:108px !important; overflow-y:auto !important }
-#lyrics textarea { height:262px !important; overflow-y:auto !important }
-#cover .upload-container .wrap { min-height:112px !important; height:112px !important }
-#status { color:#8e8e8e; font-variant-numeric:tabular-nums; min-height:20px }
-@media (max-width: 720px) {
+:root, .dark {
+  --ace-main:#2950ff; --ace-main-light:#94a8ff; --ace-pane:#101010; --ace-lite:#1d1d1d;
+  --ace-bright:#2c2c2c; --ace-hover:#3a3a3a; --ace-muted:rgba(255,255,255,.5);
+  --ace-grad:radial-gradient(ellipse 50% 170% at 50% 50%, #0040ff 0%, #0d5cfd 25%, #1979fb 50%, #32b3f8 100%);
+}
+body, gradio-app, .gradio-container { background:#000 !important }
+.gradio-container { max-width:1280px !important; width:100% !important; margin:0 auto !important; padding:16px 20px 28px !important; font-weight:300 }
+.gradio-container * { font-weight:300 }
+footer { opacity:.5 }
+
+#topbar .html-container { padding:0 !important }
+#topbar .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 4px 6px }
+#topbar .brand { display:flex; align-items:center; gap:10px; min-width:0; overflow:hidden }
+#topbar .logo { font-size:18px; font-weight:700 !important; letter-spacing:-.01em; white-space:nowrap }
+#topbar .model { font-size:11px; color:var(--ace-main-light); border:1px solid rgba(148,168,255,.35); border-radius:12px; padding:3px 10px; white-space:nowrap }
+#topbar .tagline { color:var(--ace-muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#topbar a { flex:0 0 auto; text-decoration:none; color:#fff; background:var(--ace-lite); border-radius:20px; padding:9px 16px; font-size:12px; white-space:nowrap }
+#topbar a:hover { background:var(--ace-hover) }
+
+.pane { background:var(--ace-pane) !important; border:0 !important; border-radius:30px !important; padding:26px 20px 20px !important; gap:12px !important }
+.pane .form { background:transparent !important; border:0 !important; box-shadow:none !important; gap:12px !important }
+.pane-title h2 { font-size:16px !important; font-weight:400 !important; margin:0 0 2px 2px !important }
+
+.cbox { background:#000 !important; border:1px solid var(--ace-bright) !important; border-radius:20px !important; padding:14px 16px 12px !important; box-shadow:none !important }
+.cbox label > span, .cbox [data-testid="block-info"], .cbox .label-wrap span { font-size:12px !important; color:#fff !important; background:none !important; border:0 !important; padding:0 !important }
+.cbox textarea, .cbox input { background:transparent !important; border:0 !important; box-shadow:none !important; padding:6px 0 0 !important; font-size:12px !important; line-height:1.65 !important; color:#fff !important }
+.cbox textarea::placeholder { color:rgba(255,255,255,.35) }
+#caption textarea { height:92px !important; overflow-y:auto !important }
+#lyrics textarea { height:236px !important; overflow-y:auto !important }
+#cover { padding:10px 12px !important }
+#cover .upload-container { padding-top:22px }
+.song .empty.large { min-height:88px !important; height:88px !important }
+#cover .upload-container .wrap, #cover button.center { min-height:124px !important; height:124px !important }
+
+#chips { flex-wrap:wrap !important; gap:6px !important; align-items:center }
+.chip { flex:0 0 auto !important; min-width:0 !important; width:auto !important; height:30px !important; padding:0 12px !important; border-radius:15px !important; background:transparent !important; border:1px solid rgba(255,255,255,.14) !important; color:rgba(255,255,255,.72) !important; font-size:11px !important; box-shadow:none !important }
+.chip:hover { color:#fff !important; border-color:rgba(255,255,255,.4) !important }
+#surprise { color:#fff !important; background:var(--ace-lite) !important; border-color:transparent !important }
+#language { flex:0 0 auto !important; min-width:88px !important; max-width:110px }
+#language .wrap, #language input { background:transparent !important; border-radius:15px !important; font-size:11px !important; min-height:30px !important; height:30px !important }
+
+.advanced { background:#000 !important; border:1px solid var(--ace-bright) !important; border-radius:20px !important; padding:4px 16px !important }
+.advanced > button, .advanced .label-wrap { font-size:12px !important; color:#fff !important }
+.advanced .block { background:transparent !important; border:0 !important; box-shadow:none !important }
+.advanced input[type=number] { background:var(--ace-lite) !important; border:0 !important; border-radius:12px !important }
+
+#compose { width:100%; height:48px !important; min-height:48px !important; border:0 !important; border-radius:20px !important; background:var(--ace-main) !important; color:#fff !important; font-size:14px !important; box-shadow:none !important }
+#compose:hover { background:var(--ace-grad) !important }
+
+.song label > span, .song [data-testid="block-info"] { font-size:12px !important; color:#fff !important; background:none !important; border:0 !important }
+#status, .song #status { background:transparent !important; border:0 !important; color:var(--ace-muted); font-variant-numeric:tabular-nums; min-height:20px; padding:0 4px !important; font-size:12px }
+#status .prose { font-size:12px; color:var(--ace-muted) }
+#plan textarea, #plan input { background:transparent !important; border:0 !important; font-size:12px !important }
+#fine-print, .song #fine-print { background:transparent !important; border:0 !important; padding:0 4px !important }
+#fine-print .prose { font-size:11px; color:rgba(255,255,255,.35) }
+#fine-print a { color:rgba(255,255,255,.55) }
+
+@media (max-width: 760px) {
   .gradio-container { padding:10px !important }
-  #title p { display:block; margin-top:2px }
-  #examples { flex-wrap:wrap !important }
-  #examples-label { flex:1 1 100% !important }
-  #lyrics textarea { height:300px !important }
+  #topbar .tagline, #topbar .model, #topbar .long { display:none }
+  #topbar .logo { font-size:16px }
+  #topbar a { padding:7px 12px; font-size:11px }
+  .pane { border-radius:24px !important; padding:20px 14px 14px !important }
 }
 """
 
@@ -433,77 +476,139 @@ THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.blue,
     neutral_hue=gr.themes.colors.neutral,
     radius_size=gr.themes.sizes.radius_lg,
-    font=["Avenir Next", "Segoe UI", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+    font=[gr.themes.GoogleFont("Unbounded", weights=(300, 400, 700)), "-apple-system", "PingFang SC", "Microsoft YaHei", "sans-serif"],
 ).set(
-    body_background_fill="#050505",
-    body_background_fill_dark="#050505",
-    block_background_fill="#131313",
-    block_background_fill_dark="#131313",
+    body_background_fill="#000000",
+    body_background_fill_dark="#000000",
+    background_fill_primary="#101010",
+    background_fill_primary_dark="#101010",
+    background_fill_secondary="#000000",
+    background_fill_secondary_dark="#000000",
+    block_background_fill="#000000",
+    block_background_fill_dark="#000000",
+    block_border_color="#2c2c2c",
+    block_border_color_dark="#2c2c2c",
+    block_label_background_fill="transparent",
+    block_label_background_fill_dark="transparent",
+    block_label_text_color="#ffffff",
+    block_label_text_color_dark="#ffffff",
+    block_title_text_color="#ffffff",
+    block_title_text_color_dark="#ffffff",
     input_background_fill="#000000",
     input_background_fill_dark="#000000",
-    border_color_primary="#2b2b2b",
-    border_color_primary_dark="#2b2b2b",
-    body_text_color="#f6f6f6",
-    body_text_color_dark="#f6f6f6",
-    button_primary_background_fill="#2f5bff",
-    button_primary_background_fill_dark="#2f5bff",
+    border_color_primary="#2c2c2c",
+    border_color_primary_dark="#2c2c2c",
+    body_text_color="#ffffff",
+    body_text_color_dark="#ffffff",
+    body_text_color_subdued="rgba(255,255,255,.5)",
+    body_text_color_subdued_dark="rgba(255,255,255,.5)",
+    color_accent="#2950ff",
+    color_accent_soft="#1d1d1d",
+    color_accent_soft_dark="#1d1d1d",
+    slider_color="#2950ff",
+    slider_color_dark="#2950ff",
+    checkbox_background_color_selected="#2950ff",
+    checkbox_background_color_selected_dark="#2950ff",
+    button_primary_background_fill="#2950ff",
+    button_primary_background_fill_dark="#2950ff",
     button_primary_background_fill_hover="#4a70ff",
     button_primary_background_fill_hover_dark="#4a70ff",
+    button_secondary_background_fill="#1d1d1d",
+    button_secondary_background_fill_dark="#1d1d1d",
+    button_secondary_background_fill_hover="#3a3a3a",
+    button_secondary_background_fill_hover_dark="#3a3a3a",
+    button_secondary_text_color="#ffffff",
+    button_secondary_text_color_dark="#ffffff",
 )
+
+# acemusic.ai is dark only; the page follows it whatever the visitor's Hugging Face theme.
+DARK = "() => { document.body.classList.add('dark'); }"
+
+# Style tags a visitor can add to the description, as acemusic.ai offers under its Style box.
+TAGS = ["synth pop", "dream pop", "hip hop", "bossa nova", "rock", "ambient", "jazz", "female vocals"]
+
+
+def add_tag(caption, tag):
+    """The description with one more style tag, unless it already names it."""
+    caption = (caption or "").strip()
+    if tag.lower() in caption.lower():
+        return caption
+    return f"{caption}, {tag}" if caption else tag
+
 
 first = example("en")
 
 with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
-    gr.Markdown(
-        "# ACE Music V1 Flash\nFull songs from a description and lyrics, streamed while they are made. "
-        "Upload a song to cover it: the cover keeps its melody and chords.",
-        elem_id="title",
+    gr.HTML(
+        '<div class="bar"><div class="brand"><span class="logo">ACE Music</span><span class="model">V1 Flash</span>'
+        '<span class="tagline">Full songs from a description and lyrics, streamed while they are made</span></div>'
+        '<a href="https://acemusic.ai/create/" target="_blank" rel="noopener"><span class="long">More on </span>acemusic.ai ↗</a></div>',
+        elem_id="topbar",
+        padding=False,
     )
     with gr.Row(equal_height=False):
-        with gr.Column(scale=4, min_width=300, elem_classes="panel"):
-            with gr.Row(elem_id="examples"):
-                gr.Markdown("**Examples**", elem_id="examples-label")
+        with gr.Column(scale=5, min_width=320, elem_classes="pane"):
+            gr.Markdown("## Create", elem_classes="pane-title")
+            cover = gr.Audio(
+                label="Audio · cover a song (optional)",
+                sources=["upload"],
+                type="filepath",
+                elem_id="cover",
+                elem_classes="cbox",
+            )
+            lyrics = gr.Textbox(
+                label="Lyrics",
+                value=first[1],
+                lines=12,
+                max_lines=12,
+                elem_id="lyrics",
+                elem_classes="cbox",
+                placeholder="Type in your lyrics here, or leave it empty for an instrumental",
+            )
+            caption = gr.Textbox(
+                label="Style",
+                value=first[0],
+                lines=4,
+                max_lines=4,
+                elem_id="caption",
+                elem_classes="cbox",
+                placeholder="dream pop, dreamy, synth pads, breathy vocals, reverb-heavy",
+            )
+            with gr.Row(elem_id="chips"):
+                shuffle = gr.Button("Surprise me", size="sm", elem_id="surprise", elem_classes="chip")
                 language = gr.Dropdown(
                     LANGUAGES,
                     value="en",
                     label="Example language",
                     show_label=False,
                     container=False,
-                    scale=0,
-                    min_width=90,
+                    elem_id="language",
                 )
-                shuffle = gr.Button("🎲 Another", size="sm", scale=0, min_width=110)
-            caption = gr.Textbox(label="Description", value=first[0], lines=6, max_lines=6, elem_id="caption")
-            with gr.Row():
-                seconds = gr.Slider(
-                    30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Length (seconds)", scale=3, min_width=170
-                )
-                seed = gr.Number(value=-1, precision=0, label="Seed (−1: random)", scale=2, min_width=140)
-            score = gr.Checkbox(value=False, label="Write a score (ABC) first: slower")
-            go = gr.Button("Create", variant="primary", elem_id="compose")
-        with gr.Column(scale=4, min_width=300, elem_classes="panel"):
-            cover = gr.Audio(
-                label="Cover a song (optional)",
-                sources=["upload"],
-                type="filepath",
-                elem_id="cover",
-            )
-            lyrics = gr.Textbox(
-                label="Lyrics",
-                value=first[1],
-                lines=17,
-                max_lines=17,
-                elem_id="lyrics",
-                placeholder="[Verse]\n…\n\nLeave empty, or write [Instrumental], for a song without words.",
-            )
-        with gr.Column(scale=4, min_width=300, elem_classes="panel"):
-            player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False)
+                tags = [gr.Button(tag, size="sm", elem_classes="chip") for tag in TAGS]
+            with gr.Accordion("Advanced", open=False, elem_classes="advanced"):
+                seconds = gr.Slider(30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Length (seconds)")
+                seed = gr.Number(value=-1, precision=0, label="Seed (−1: random)")
+                score = gr.Checkbox(value=False, label="Write a score (ABC) first: slower")
+            go = gr.Button("Generate", variant="primary", elem_id="compose")
+        with gr.Column(scale=7, min_width=320, elem_classes=["pane", "song"]):
+            gr.Markdown("## Your song", elem_classes="pane-title")
             status = gr.Markdown(elem_id="status")
-            plan = gr.Textbox(label="Plan", interactive=False)
-            file = gr.File(label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=96)
-            with gr.Accordion("Score (ABC)", open=False):
+            player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False, elem_classes="cbox")
+            plan = gr.Textbox(label="Plan", interactive=False, elem_id="plan", elem_classes="cbox")
+            file = gr.File(
+                label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=96, elem_classes="cbox"
+            )
+            with gr.Accordion("Score (ABC)", open=False, elem_classes="advanced"):
                 abc = gr.Code(show_label=False, language=None, interactive=False, lines=12, max_lines=12)
+            gr.Markdown(
+                "A cover keeps the melody and chords of the song you upload; "
+                "[SheetSage2](https://huggingface.co/m-a-p/SheetSage2) transcribes it, and its weights are "
+                "CC BY-NC 4.0, so covers are for non-commercial use.",
+                elem_id="fine-print",
+            )
     shuffle.click(example, language, [caption, lyrics])
+    for button, tag in zip(tags, TAGS):
+        button.click(add_tag, [caption, gr.State(tag)], caption)
     song = gr.State()
     go.click(
         compose,
@@ -515,4 +620,4 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
 demo.queue(max_size=20)
 
 if __name__ == "__main__":
-    demo.launch(theme=THEME, css=CSS, ssr_mode=False)
+    demo.launch(theme=THEME, css=CSS, js=DARK, ssr_mode=False)
