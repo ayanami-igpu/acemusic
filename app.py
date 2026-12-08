@@ -61,6 +61,9 @@ if ON_SPACE:
 # A Space visitor's song is capped so that one call fits the GPU time it asks for.
 LONGEST = 240
 DEFAULT_SECONDS = 120
+# How long a cancelled song may take to stop: the language model checks at every token, the
+# audio models between windows.
+CANCEL_SECONDS = 30
 
 
 def model_folder() -> Path:
@@ -317,38 +320,51 @@ def compose(caption, lyrics, seconds, seed, score, cover=None):
 
     worker = Thread(target=run, name="acemusic-song", daemon=True)
     worker.start()
-    sent = 0
-    seen = 0
-    plan = ""
-    abc = given or ""
-    status = "Writing the plan…"
-    while True:
-        finished = not worker.is_alive()
-        with session.lock:
-            events = session.events[seen:]
-            seen += len(events)
-        for event in events:
-            kind = event["event"]
-            if kind in ("metadata", "metadata_preview"):
-                plan = describe(event.get("metadata")) or plan
-                status = "Writing the score…" if options["abc"] else "Writing the music…"
-            elif kind == "abc":
-                abc = event.get("text", abc)
-            elif kind == "stage_end" and event.get("stage") == "abc":
-                status = "Writing the music…"
-            elif kind == "first_pcm":
-                status = "Playing while the rest is made…"
-        audio = committed_pcm(session.pcm)
-        chunk = None
-        if len(audio) > sent:
-            # Plain 16-bit samples: the master's loudness and soft clip need the whole song.
-            chunk = (SAMPLE_RATE, (np.clip(audio[sent:], -1, 1) * 32767).astype(np.int16))
-            sent = len(audio)
-        if chunk is not None or events:
-            yield chunk, f"{status} {sent / SAMPLE_RATE:.0f} s", plan, abc, None, None
-        if finished:
-            break
-        time.sleep(0.25)
+    try:
+        sent = 0
+        seen = 0
+        plan = ""
+        abc = given or ""
+        status = "Writing the plan…"
+        while True:
+            finished = not worker.is_alive()
+            with session.lock:
+                events = session.events[seen:]
+                seen += len(events)
+            for event in events:
+                kind = event["event"]
+                if kind in ("metadata", "metadata_preview"):
+                    plan = describe(event.get("metadata")) or plan
+                    status = "Writing the score…" if options["abc"] else "Writing the music…"
+                elif kind == "abc":
+                    abc = event.get("text", abc)
+                elif kind == "stage_end" and event.get("stage") == "abc":
+                    status = "Writing the music…"
+                elif kind == "first_pcm":
+                    status = "Playing while the rest is made…"
+            audio = committed_pcm(session.pcm)
+            chunk = None
+            if len(audio) > sent:
+                # Plain 16-bit samples: the master's loudness and soft clip need the whole song.
+                chunk = (SAMPLE_RATE, (np.clip(audio[sent:], -1, 1) * 32767).astype(np.int16))
+                sent = len(audio)
+            if chunk is not None or events:
+                yield chunk, f"{status} {sent / SAMPLE_RATE:.0f} s", plan, abc, None, None
+            if finished:
+                break
+            time.sleep(0.25)
+    finally:
+        if worker.is_alive():
+            # The generator was closed: the visitor left, and ZeroGPU closes it in the GPU
+            # process, which it keeps for the next call. Stop the song before this call
+            # ends, so that it never runs beside the next song on the same models.
+            session.request_cancel()
+            worker.join(timeout=CANCEL_SECONDS)
+            log.info(
+                "song {} cancelled: the page closed; {}",
+                session.id[:8],
+                "it stopped" if not worker.is_alive() else f"still running after {CANCEL_SECONDS} s",
+            )
     worker.join()
     if failure or session.status != "complete":
         message = str(failure[0]) if failure else next(
