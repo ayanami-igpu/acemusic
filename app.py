@@ -45,7 +45,7 @@ from gradio import utils as gradio_utils
 from gradio.utils import get_upload_folder
 from gradio_client import utils as client_utils
 from fastapi import Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from functools import wraps
 import numpy as np
 import uvicorn
@@ -1167,6 +1167,8 @@ configure_zerogpu_quota(server, os.getenv("SPACE_HOST", ""), os.getenv("OAUTH_CL
 
 @server.get("/", response_class=HTMLResponse)
 def landing_page(view: str = ""):
+    if view == "workflow":
+        return RedirectResponse("/workflow/?ui=canvas", status_code=307)
     if view == "studio":
         return studio_page()
     return (HERE / "studio.html").read_text(encoding="utf-8")
@@ -1320,7 +1322,35 @@ def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, requ
 
 
 gradio_utils.get_function_with_locals = _workflow_function_with_locals
-server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", ssr_mode=False)
+
+WORKFLOW_HEAD = """
+<style>
+body { padding-top:42px !important; }
+.ace-workflow-nav { position:fixed; z-index:1000000; top:0; left:0; right:0; height:42px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 14px; box-sizing:border-box; background:#0c0f14; border-bottom:1px solid #29303b; color:#dce5f2; font:11px Inter,system-ui,sans-serif; }
+.ace-workflow-nav strong { font-size:11px; font-weight:600; }
+.ace-workflow-nav div { display:flex; align-items:center; gap:6px; }
+.ace-workflow-nav a { padding:5px 9px; color:#aebbd0; background:#171d27; border:1px solid #2b3647; border-radius:5px; text-decoration:none; }
+.ace-workflow-nav a:hover { color:#fff; background:#222c3b; }
+.ace-workflow-nav .ace-quota-signin { color:#ffd166; border-color:#66501c; background:#2a2110; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const nav = document.createElement('nav');
+  nav.className = 'ace-workflow-nav';
+  nav.setAttribute('aria-label', 'ACE Music navigation');
+  nav.innerHTML = '<strong>ACE Music Workflow</strong><div><a class="ace-quota-signin" href="/login/huggingface?_target_url=%2Fworkflow%2F%3Fui%3Dcanvas">Sign in for personal quota ↗</a><a href="/">Home</a><a href="/?view=studio">Studio</a></div>';
+  document.body.prepend(nav);
+  if (window.self !== window.top) nav.querySelector('.ace-quota-signin').remove();
+});
+</script>
+"""
+server = gr.mount_gradio_app(
+    server,
+    workflow_demo,
+    path="/workflow",
+    head=WORKFLOW_HEAD,
+    ssr_mode=False,
+)
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
