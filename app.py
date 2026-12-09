@@ -1009,7 +1009,7 @@ def landing_values(request: gr.Request):
     return caption_value, lyrics_value, cover_value, seconds_value, seed_value, score_value
 
 
-with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
+with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as _legacy_blocks:
     with gr.Row(equal_height=False, elem_id="ace-studio-grid"):
         with gr.Column(scale=1, min_width=68, elem_classes=["ace-pane", "ace-navrail"]):
             gr.HTML(
@@ -1146,7 +1146,7 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
         button.click(add_tag, [caption, gr.State(tag)], caption)
     song = gr.State()
     # Landing values are loaded only. Generation starts exclusively from Generate Song.
-    demo.load(
+    _legacy_blocks.load(
         landing_values,
         outputs=[caption, lyrics, cover, seconds, seed, score],
     )
@@ -1157,7 +1157,7 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
         concurrency_limit=1,
     ).then(master, song, [file, status])
 
-demo.queue(max_size=20)
+_legacy_blocks.queue(max_size=20)
 
 # Gradio Server exposes the custom page and a final-output API; the mounted Blocks
 # app retains its native queue for progressive PCM playback and cancellation.
@@ -1295,6 +1295,11 @@ finally:
         del os.environ["GRADIO_SERVER_PORT"]
     else:
         os.environ["GRADIO_SERVER_PORT"] = _port_env
+# SpacesReloader falls back to a global named `demo` for gr.Server's internal
+# Blocks. Bind that name to the actual launched Server Blocks, never the dormant
+# legacy UI, so a hot reload cannot replace Server/Workflow API metadata.
+demo = server.get_blocks()
+
 try:
     server.close()
 except Exception:
