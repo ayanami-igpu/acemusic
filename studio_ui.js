@@ -28,11 +28,27 @@
     if (element && element.textContent !== value) element.textContent = value;
   }
 
+  function updateVolume() {
+    const audio = state.audio;
+    const slider = $("ace-volume");
+    const volume = audio ? audio.volume : Number(slider?.value || 0.9);
+    const muted = Boolean(audio && (audio.muted || volume === 0));
+    setText("ace-mute", muted ? "MUTED" : "VOL");
+    const button = $("ace-mute");
+    if (button) {
+      button.classList.toggle("muted", muted);
+      button.title = muted ? "Unmute monitoring" : "Mute monitoring";
+      button.setAttribute("aria-label", button.title);
+    }
+    if (slider) slider.style.setProperty("--volume-level", `${Math.round(volume * 100)}%`);
+  }
+
   function updateTransport() {
     const audio = state.audio;
     const playing = Boolean(audio && !audio.paused && !audio.ended);
     setText("ace-timecode", formatTimecode(audio?.currentTime || 0));
     setText("ace-transport-toggle", playing ? "Ⅱ" : "▶");
+    updateVolume();
     const button = $("ace-transport-toggle");
     if (button) {
       button.classList.toggle("playing", playing);
@@ -69,6 +85,8 @@
     if (state.audio !== audio) state.analyser = null;
     state.bound.add(audio);
     state.audio = audio;
+    const volume = $("ace-volume");
+    if (volume) audio.volume = Number(volume.value);
     audio.addEventListener("play", () => {
       state.audio = audio;
       updateTransport();
@@ -183,7 +201,24 @@
     updateTransport();
   }
 
+  document.addEventListener("input", event => {
+    if (event.target.id !== "ace-volume") return;
+    const audio = state.audio;
+    if (audio) {
+      audio.volume = Number(event.target.value);
+      audio.muted = false;
+    }
+    updateVolume();
+  });
+
   document.addEventListener("click", event => {
+    const mute = event.target.closest("#ace-mute");
+    if (mute) {
+      const audio = state.audio;
+      if (audio) audio.muted = !audio.muted;
+      updateVolume();
+      return;
+    }
     const button = event.target.closest("#ace-transport-toggle");
     if (!button) return;
     const audio = state.audio || document.querySelector("#ace-player audio");
