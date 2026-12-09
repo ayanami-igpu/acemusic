@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<header class="studio-top"><a class="studio-brand" href="/">ACE Music <small>V1 FLASH</small></a><nav class="view-switch" aria-label="Switch application view"><a href="/">Home</a><a class="active" href="/studio/">Studio</a><a href="/workflow/">Workflow</a></nav></header>
+<header class="studio-top"><a class="studio-brand" href="/">ACE Music <small>V1 FLASH</small></a><nav class="view-switch" aria-label="Switch application view"><a href="/">Home</a><a class="active" href="/studio/">Studio</a><a href="/workflow/?ui=canvas">Workflow</a></nav></header>
 <div class="app">
 <aside class="panel nav">
   <a class="brand" href="/" aria-label="ACE Music home"><span>ac</span><b>ACE</b></a>
@@ -90,7 +90,18 @@ function acceptReference(file){if(!file)return;if(!/^audio\//.test(file.type)&&!
 $("drop").onclick=()=>$("referenceFile").click();$("referenceFile").onchange=e=>{acceptReference(e.target.files[0]);e.target.value=""};$("drop").ondragover=e=>{e.preventDefault();$("drop").classList.add("drag")};$("drop").ondragleave=()=>$("drop").classList.remove("drag");$("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("drag");acceptReference(e.dataTransfer.files[0])};$("uploadReference").onclick=()=>{setTab("reference");$("drop").scrollIntoView({behavior:"smooth",block:"center"})};$("clearReference").onclick=()=>{state.referenceFile=null;state.referencePath="";$("referencePreview").removeAttribute("src");$("referenceName").textContent="No reference selected"};
 $("record").onclick=async()=>{if(state.recorder?.state==="recording"){state.recorder.stop();return}try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});const chunks=[];state.recorder=new MediaRecorder(stream);state.recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};state.recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:state.recorder.mimeType||"audio/webm"});acceptReference(new File([blob],"recorded-reference.webm",{type:blob.type}));$("record").classList.remove("recording");$("record").textContent="● Record"};state.recorder.start();$("record").classList.add("recording");$("record").textContent="■ Stop"}catch{status("Microphone unavailable; upload a reference instead.",true)}};
 async function uploadReference(){if(state.referencePath)return state.referencePath;if(!state.referenceFile)return"";const form=new FormData();form.append("files",state.referenceFile);const r=await fetch("/gradio_api/upload",{method:"POST",body:form});if(!r.ok)throw Error(`Reference upload failed (${r.status})`);const paths=await r.json();state.referencePath=Array.isArray(paths)?paths[0]:paths;return state.referencePath}
-const ZGPU="supports-zerogpu-headers",HF=location.hostname.endsWith(".hf.space")?"https://huggingface.co":null,HF_TOP=window.top;addEventListener("message",e=>{if(e.data===ZGPU)window.supports_zerogpu_headers=true});if(HF&&HF_TOP!==window)HF_TOP.postMessage(ZGPU,HF);function zeroHeaders(){if(!window.supports_zerogpu_headers||!HF||HF_TOP===window)return Promise.resolve({});return new Promise(resolve=>{const ch=new MessageChannel(),timer=setTimeout(()=>resolve({}),2000);ch.port1.onmessage=({data})=>{clearTimeout(timer);resolve(data||{})};HF_TOP.postMessage("zerogpu-headers",HF,[ch.port2])})}
+const ZGPU="supports-zerogpu-headers",HF=location.hostname.endsWith(".hf.space")?"https://huggingface.co":null;
+addEventListener("message",event=>{if(event.data===ZGPU&&event.origin===HF&&event.source===window.parent)window.supports_zerogpu_headers=true});
+if(HF&&window.parent!==window)window.parent.postMessage(ZGPU,HF);
+function zeroHeaders(){
+  if(!window.supports_zerogpu_headers||!HF||window.parent===window)return Promise.resolve({});
+  return new Promise(resolve=>{
+    const channel=new MessageChannel();
+    const timer=setTimeout(()=>{channel.port1.close();resolve({})},2000);
+    channel.port1.onmessage=({data})=>{clearTimeout(timer);channel.port1.close();resolve(data||{})};
+    window.parent.postMessage("zerogpu-headers",HF,[channel.port2]);
+  });
+}
 async function initAudio(){if(!state.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;state.ctx=new AC();state.gain=state.ctx.createGain();state.analyser=state.ctx.createAnalyser();state.analyser.fftSize=2048;state.gain.gain.value=Number($("volume").value);state.gain.connect(state.analyser);state.analyser.connect(state.ctx.destination)}await state.ctx.resume()}
 function resetStream(){for(const source of state.sources)try{source.stop()}catch{}state.sources.clear();state.nextTime=0}
 async function queuePCM(payload){await initAudio();if(state.cancelled||!state.ctx)return;const binary=atob(payload.pcm_b64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);const pcm=new Int16Array(bytes.buffer),frames=Math.floor(pcm.length/2);if(!frames)return;const buffer=state.ctx.createBuffer(2,frames,payload.sample_rate);for(let ch=0;ch<2;ch++){const out=buffer.getChannelData(ch);for(let i=0;i<frames;i++)out[i]=pcm[i*2+ch]/32768}const source=state.ctx.createBufferSource();source.buffer=buffer;source.connect(state.gain);if(state.nextTime<state.ctx.currentTime+.04)state.nextTime=state.ctx.currentTime+.08;source.start(state.nextTime);state.nextTime+=buffer.duration;state.sources.add(source);source.onended=()=>state.sources.delete(source)}
