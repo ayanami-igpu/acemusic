@@ -75,9 +75,10 @@ function hue(title){let h=0;for(const c of title)h=(h*31+c.charCodeAt(0))>>>0;re
 function initials(title){return title.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"AM"}
 function setTab(name){document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));document.querySelectorAll(".tab-panel").forEach(p=>p.classList.toggle("active",p.id===`tab-${name}`))}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-$("seconds").max=CONFIG.defaults.longest;$("seconds").value=new URLSearchParams(location.search).get("seconds")||CONFIG.defaults.seconds;$("secondsValue").textContent=$("seconds").value+" s";$("seconds").oninput=()=>{$("secondsValue").textContent=$("seconds").value+" s";drawRuler()};
-$("caption").value=new URLSearchParams(location.search).get("caption")??CONFIG.defaults.caption;$("lyrics").value=new URLSearchParams(location.search).get("lyrics")??CONFIG.defaults.lyrics;
-const queryCover=new URLSearchParams(location.search).get("cover");if(queryCover){state.referencePath=queryCover;$("referenceName").textContent="Reference uploaded from landing page"}
+const STUDIO_PARAMS=window.__ACE_STUDIO_PARAMS__!==undefined?new URLSearchParams(window.__ACE_STUDIO_PARAMS__):new URLSearchParams(location.search);
+$("seconds").max=CONFIG.defaults.longest;$("seconds").value=STUDIO_PARAMS.get("seconds")||CONFIG.defaults.seconds;$("secondsValue").textContent=$("seconds").value+" s";$("seconds").oninput=()=>{$("secondsValue").textContent=$("seconds").value+" s";drawRuler()};
+$("caption").value=STUDIO_PARAMS.get("caption")??CONFIG.defaults.caption;$("lyrics").value=STUDIO_PARAMS.get("lyrics")??CONFIG.defaults.lyrics;
+const queryCover=STUDIO_PARAMS.get("cover");if(queryCover){state.referencePath=queryCover;$("referenceName").textContent="Reference uploaded from landing page"}
 $("language").innerHTML=CONFIG.languages.map(x=>`<option value="${x}"${x==="en"?" selected":""}>${x}</option>`).join("");
 for(const tag of CONFIG.tags){const b=document.createElement("button");b.className="chip";b.textContent=tag;b.onclick=()=>{const current=field("caption");if(!current.toLowerCase().includes(tag.toLowerCase()))$("caption").value=current?`${current}, ${tag}`:tag;updateDraft()};$("styleTags").append(b)}
 $("surprise").onclick=async()=>{if(state.busy)return;try{const r=await fetch(`/studio/example?language=${encodeURIComponent($("language").value)}`);if(!r.ok)throw Error();const x=await r.json();$("caption").value=x.caption;$("lyrics").value=x.lyrics;updateDraft();status("New example loaded. Click Generate Song when ready.")}catch{status("Could not load an example.",true)}};
