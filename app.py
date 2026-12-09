@@ -1165,9 +1165,13 @@ server = gr.Server(title="ACE Music V1 Flash")
 
 @server.get("/", response_class=HTMLResponse)
 def landing_page(view: str = ""):
-    if view == "studio":
-        return studio_page()
-    return (HERE / "studio.html").read_text(encoding="utf-8")
+    # Embed the Studio document in the root view container. The browser never
+    # needs to fetch /studio/ just to switch tabs, avoiding nested navigation
+    # and frame-policy/network failures. Escape '<' so Studio's </script> tags
+    # cannot terminate the root page's script element.
+    studio_document = json.dumps(studio_page()).replace("<", "\\u003c")
+    html = (HERE / "studio.html").read_text(encoding="utf-8")
+    return html.replace("__ACE_STUDIO_DOCUMENT__", studio_document)
 
 
 @server.get("/studio", response_class=HTMLResponse)
