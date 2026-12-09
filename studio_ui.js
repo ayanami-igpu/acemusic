@@ -10,6 +10,11 @@
     bound: new WeakSet(),
     animation: 0,
     observerStarted: false,
+    tracks: [],
+    selectedTrack: null,
+    pendingTitle: "",
+    pendingLyrics: "",
+    pendingStyle: "",
   };
   const $ = id => document.getElementById(id);
 
@@ -114,6 +119,7 @@
   function mount() {
     bindAudio(document.querySelector("#ace-player audio"));
     updateEngineState();
+    syncExports();
   }
 
   function updateTimeline(audio) {
@@ -237,7 +243,230 @@
     updateTransport();
   });
 
+  function fieldValue(selector) {
+    return document.querySelector(selector)?.value?.trim() || "";
+  }
+
+  function currentPrompt() {
+    return fieldValue("#ace-caption textarea") || fieldValue("#ace-caption input");
+  }
+
+  function currentLyrics() {
+    return fieldValue("#ace-lyrics textarea") || fieldValue("#ace-lyrics input");
+  }
+
+  function hueFor(title) {
+    let hash = 0;
+    for (const character of title) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+    return 205 + hash % 95;
+  }
+
+  function initials(title) {
+    return title.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join("") || "AM";
+  }
+
+  function putText(id, value) {
+    const element = $(id);
+    if (element) element.textContent = value;
+  }
+
+  function updateArtwork(track) {
+    const title = track?.title || currentPrompt() || "Untitled Session";
+    const hue = hueFor(title);
+    for (const id of ["ace-artwork", "ace-mini-art"]) {
+      const artwork = $(id);
+      if (artwork) {
+        artwork.style.setProperty("--art-hue", hue);
+        artwork.textContent = initials(title);
+      }
+    }
+    putText("ace-track-title", title);
+    putText("ace-library-selected", title);
+    putText("ace-player-title", title);
+    const subtitle = track
+      ? `${track.duration || "—"} s${track.seed ? ` · Seed ${track.seed}` : " · Generated master"}`
+      : "Draft · not yet generated";
+    putText("ace-track-subtitle", subtitle);
+    putText("ace-detail-idea", track?.style || currentPrompt() || "Describe your next song in the creation panel.");
+    putText("ace-detail-lyrics", track?.lyrics || currentLyrics() || "Instrumental · no lyrics supplied");
+    const download = $("ace-player-download");
+    if (download) {
+      if (track?.mp3) {
+        download.href = track.mp3;
+        download.setAttribute("download", `${title.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 60) || "ace-music"}.mp3`);
+        download.classList.remove("disabled");
+      } else {
+        download.removeAttribute("href");
+        download.classList.add("disabled");
+      }
+    }
+    const useButton = $("ace-use-in-create");
+    if (useButton) useButton.disabled = !track;
+  }
+
+  function trackFromExports() {
+    const links = Array.from(document.querySelectorAll("#ace-exports a[href]"));
+    const hrefs = links.map(link => link.href);
+    const normalized = href => {
+      try { return decodeURIComponent(href).toLowerCase(); }
+      catch { return href.toLowerCase(); }
+    };
+    const mp3 = hrefs.find(href => normalized(href).includes(".mp3"));
+    const flac = hrefs.find(href => normalized(href).includes(".flac"));
+    if (!mp3) return null;
+    const status = $("ace-status")?.textContent || "";
+    const duration = status.match(/Done:\s*([\d.]+)\s*s/i)?.[1] || "";
+    const seed = status.match(/seed\s+(\d+)/i)?.[1] || "";
+    return {
+      id: mp3,
+      title: state.pendingTitle || currentPrompt() || "Untitled Session",
+      lyrics: state.pendingLyrics || currentLyrics(),
+      style: state.pendingStyle || currentPrompt(),
+      mp3,
+      flac: flac || "",
+      duration,
+      seed,
+    };
+  }
+
+  function syncExports() {
+    const next = trackFromExports();
+    if (!next) return;
+    const existing = state.tracks.find(track => track.id === next.id);
+    if (existing) {
+      if (next.flac && existing.flac !== next.flac) {
+        existing.flac = next.flac;
+        renderLibrary();
+      }
+      return;
+    }
+    state.tracks.unshift(next);
+    state.selectedTrack = next;
+    state.pendingTitle = state.pendingLyrics = state.pendingStyle = "";
+    renderLibrary();
+    updateArtwork(next);
+  }
+
+  function selectTrack(id, play=false) {
+    const track = state.tracks.find(item => item.id === id);
+    if (!track) return;
+    state.selectedTrack = track;
+    renderLibrary();
+    updateArtwork(track);
+    if (play && state.audio) {
+      state.audio.src = track.mp3;
+      state.audio.load();
+      state.audio.play().catch(() => {});
+    }
+  }
+
+  function renderLibrary() {
+    const list = $("ace-session-list");
+    if (!list) return;
+    const query = ($("ace-library-search")?.value || "").trim().toLowerCase();
+    const tracks = state.tracks.filter(track => !query || `${track.title} ${track.style}`.toLowerCase().includes(query));
+    list.replaceChildren();
+    putText("ace-library-count", `${state.tracks.length} ${state.tracks.length === 1 ? "TRACK" : "TRACKS"}`);
+    const empty = $("ace-library-empty");
+    if (empty) {
+      empty.hidden = Boolean(tracks.length);
+      const text = state.tracks.length
+        ? "No tracks match this search."
+        : "Generate a song to add it to this browser session.";
+      if (empty.textContent !== text) empty.textContent = text;
+    }
+    for (const track of tracks) {
+      const row = document.createElement("article");
+      row.className = `library-track${state.selectedTrack?.id === track.id ? " selected" : ""}`;
+      row.dataset.track = track.id;
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", `Play ${track.title}`);
+
+      const art = document.createElement("div");
+      art.className = "library-art";
+      art.style.setProperty("--art-hue", hueFor(track.title));
+      art.textContent = initials(track.title);
+      const body = document.createElement("div");
+      body.className = "library-track-body";
+      const title = document.createElement("strong");
+      title.textContent = track.title;
+      const description = document.createElement("span");
+      description.textContent = track.style || "ACE Music generated master";
+      const meta = document.createElement("small");
+      meta.textContent = `${track.duration || "—"} s${track.seed ? ` · Seed ${track.seed}` : ""}`;
+      body.append(title, description, meta);
+      const actions = document.createElement("div");
+      actions.className = "library-actions";
+      for (const [kind, href] of [["MP3", track.mp3], ["FLAC", track.flac]]) {
+        if (!href) continue;
+        const link = document.createElement("a");
+        link.href = href;
+        link.textContent = kind;
+        link.setAttribute("download", "");
+        link.title = `Download ${kind}`;
+        actions.append(link);
+      }
+      row.append(art, body, actions);
+      list.append(row);
+    }
+  }
+
+  function setGradioField(selector, value) {
+    const field = document.querySelector(selector);
+    if (!field) return;
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function openInspectorTab(label) {
+    const button = Array.from(document.querySelectorAll(".ace-inspector .tab-nav button"))
+      .find(item => item.textContent.trim() === label);
+    if (button) button.click();
+  }
+
+  document.addEventListener("input", event => {
+    if (event.target.id === "ace-library-search") renderLibrary();
+    if (!state.selectedTrack && event.target.closest("#ace-caption, #ace-lyrics")) updateArtwork(null);
+  });
+
+  document.addEventListener("click", event => {
+    const generate = event.target.closest("#ace-compose");
+    if (generate) {
+      state.pendingTitle = currentPrompt();
+      state.pendingLyrics = currentLyrics();
+      state.pendingStyle = currentPrompt();
+      return;
+    }
+    const reference = event.target.closest("#ace-open-reference");
+    if (reference) {
+      openInspectorTab("Reference");
+      setTimeout(() => $("ace-cover")?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+      return;
+    }
+    const use = event.target.closest("#ace-use-in-create");
+    if (use && state.selectedTrack) {
+      setGradioField("#ace-caption textarea", state.selectedTrack.style);
+      setGradioField("#ace-lyrics textarea", state.selectedTrack.lyrics);
+      openInspectorTab("Compose");
+      return;
+    }
+    if (event.target.closest(".library-actions a")) return;
+    const row = event.target.closest(".library-track");
+    if (row) selectTrack(row.dataset.track, true);
+  });
+
+  document.addEventListener("keydown", event => {
+    if ((event.key === "Enter" || event.key === " ") && event.target.classList.contains("library-track")) {
+      event.preventDefault();
+      selectTrack(event.target.dataset.track, true);
+    }
+  });
+
   function start() {
+    renderLibrary();
+    updateArtwork(null);
     mount();
     if (!state.animation) drawWaveform();
     if (!state.observerStarted && document.body) {
