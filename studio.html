@@ -116,7 +116,7 @@
   <div id="status" class="status" role="status"></div>
   <div class="view-links"><a href="/?view=studio"><span>Open Studio</span> for advanced controls and live streaming</a><a href="/?view=workflow">Workflow canvas →</a></div>
 </main>
-<section id="workflow-view" class="workflow-view" hidden><div class="workflow-nav"><strong>ACE Music Workflow</strong><div><a href="/">Home</a><a href="/?view=studio">Open Studio</a></div></div><iframe src="/workflow/?ui=canvas" title="ACE Music Workflow canvas"></iframe></section>
+<section id="workflow-view" class="workflow-view" hidden><div class="workflow-nav"><strong>ACE Music Workflow</strong><div><a href="/">Home</a><a href="/?view=studio">Open Studio</a></div></div><iframe id="workflow-frame" data-src="/workflow/?ui=canvas" title="ACE Music Workflow canvas"></iframe></section>
 <input id="file-input" type="file" accept="audio/*">
 <audio id="preview" preload="auto"></audio>
 <script>
@@ -125,6 +125,7 @@ const state = { file:null, url:"", recorder:null, chunks:[], busy:false };
 if (new URLSearchParams(location.search).get("view") === "workflow") {
   document.querySelector(".hero").hidden = true;
   $("workflow-view").hidden = false;
+  $("workflow-frame").src = $("workflow-frame").dataset.src;
 }
 function status(text, error=false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function acceptFile(file) {
