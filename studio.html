@@ -124,21 +124,17 @@
 <audio id="preview" preload="auto"></audio>
 <script>
 const $ = id => document.getElementById(id);
+const STUDIO_DOCUMENT = __ACE_STUDIO_DOCUMENT__;
 const state = { file:null, url:"", recorder:null, chunks:[], busy:false };
-async function loadStudio(params = "") {
+function loadStudio(params = "") {
   const frame = $("studio-frame");
   frame.dataset.loaded = "loading";
-  frame.srcdoc = '<body style="margin:0;display:grid;place-items:center;height:100vh;background:#08090b;color:#8d9ab0;font:12px Inter,sans-serif">Loading Studio…</body>';
-  try {
-    const response = await fetch(`/studio/?embed=1${params ? "&" + params : ""}`);
-    if (!response.ok) throw new Error(`Studio returned ${response.status}`);
-    const html = await response.text();
-    frame.srcdoc = html.replace(/<head>/i, `<head><base href="${location.origin}/">`);
-    frame.dataset.loaded = "1";
-  } catch (error) {
-    frame.dataset.loaded = "";
-    frame.srcdoc = `<body style="margin:0;display:grid;place-items:center;height:100vh;background:#08090b;color:#e4a0a8;font:12px Inter,sans-serif">${error.message}. Switch Home and back to retry.</body>`;
-  }
+  const paramScript = `<script>window.__ACE_STUDIO_PARAMS__=${JSON.stringify(params)};<\/script>`;
+  frame.srcdoc = STUDIO_DOCUMENT.replace(
+    /<head>/i,
+    `<head><base href="${location.origin}/">${paramScript}`
+  );
+  frame.dataset.loaded = "1";
 }
 function prepareEmbeddedStudio() {
   const doc = $("studio-frame").contentDocument;
