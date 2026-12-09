@@ -41,6 +41,7 @@ except ImportError:
     spaces = None
 
 import gradio as gr
+from gradio.context import LocalContext
 from gradio import utils as gradio_utils
 from gradio.utils import get_upload_folder
 from gradio_client import utils as client_utils
@@ -49,6 +50,26 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from functools import wraps
 import numpy as np
 import uvicorn
+
+# Match pi-H3's multi-app ZeroGPU handling: a worker may be forked by Studio and
+# later serve Workflow, so restore the Blocks associated with each incoming call.
+_BLOCKS_BY_ID = {}
+try:
+    import spaces.zero.gradio as _zerogpu_gradio
+except ImportError:
+    _zerogpu_gradio = None
+if _zerogpu_gradio is not None:
+    class _WorkerContextualizer(_zerogpu_gradio.WorkerContextualizer):
+        def __init__(self):
+            super().__init__()
+            self.blocks_id = id(LocalContext.blocks.get(None))
+
+        def __call__(self):
+            super().__call__()
+            if self.blocks_id in _BLOCKS_BY_ID:
+                LocalContext.blocks.set(_BLOCKS_BY_ID[self.blocks_id])
+
+    _zerogpu_gradio.WorkerContextualizer = _WorkerContextualizer
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -1295,11 +1316,6 @@ finally:
         del os.environ["GRADIO_SERVER_PORT"]
     else:
         os.environ["GRADIO_SERVER_PORT"] = _port_env
-# SpacesReloader falls back to a global named `demo` for gr.Server's internal
-# Blocks. Bind that name to the actual launched Server Blocks, never the dormant
-# legacy UI, so a hot reload cannot replace Server/Workflow API metadata.
-demo = server.get_blocks()
-
 try:
     server.close()
 except Exception:
@@ -1317,13 +1333,10 @@ workflow_demo.title = "ACE Music V1 Flash Workflow"
 _get_function_with_locals = gradio_utils.get_function_with_locals
 
 
-@wraps(_get_function_with_locals)
-def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, request, *args, **kwargs):
-    if blocks is workflow_demo and isinstance(request, Request):
+def _workflow_function_with_locals(*args, request=None, **kwargs):
+    if isinstance(request, Request):
         request = gr.Request(request=request)
-    return _get_function_with_locals(
-        fn, blocks, event_id, in_event_listener, request, *args, **kwargs
-    )
+    return _get_function_with_locals(*args, request=request, **kwargs)
 
 
 gradio_utils.get_function_with_locals = _workflow_function_with_locals
@@ -1365,6 +1378,9 @@ server = gr.mount_gradio_app(
     head=WORKFLOW_HEAD,
     ssr_mode=False,
 )
+
+for _blocks in (server.get_blocks(), workflow_demo):
+    _BLOCKS_BY_ID[id(_blocks)] = _blocks
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
