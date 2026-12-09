@@ -97,7 +97,7 @@
 <header class="topbar">
   <a class="brand" href="/"><span>ACE Music</span><small>V1 FLASH</small></a>
   <nav class="view-switch" aria-label="Switch application view"><a class="active" href="#home" data-view="home">Home</a><a href="#studio" data-view="studio">Studio</a><a href="#workflow" data-view="workflow">Workflow</a></nav>
-  <div class="actions"><a class="build-own" href="https://hf.co/chat?mode=ml-intern&prompt=Build%20a%20professional%20AI%20music%20studio%20like%20ACE%20Music%20V1%20Flash%20on%20ZeroGPU" title="Build your own app like this with ML Intern">Build your own app ↗</a><a class="ml-badge" href="https://hf.co/chat?mode=ml-intern" title="Built with ML Intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-sm.svg" alt="Built with ML Intern"></a></div>
+  <div class="actions"><a class="build-own" href="https://hf.co/chat?mode=ml-intern&prompt=Build%20a%20professional%20AI%20music%20studio%20like%20ACE%20Music%20V1%20Flash%20on%20ZeroGPU" target="_blank" rel="noopener" title="Build your own app like this with ML Intern">Build your own app ↗</a><a class="ml-badge" href="https://hf.co/chat?mode=ml-intern" target="_blank" rel="noopener" title="Built with ML Intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-sm.svg" alt="Built with ML Intern"></a></div>
 </header>
 <main id="home-view" class="hero">
   <canvas id="spectrum" aria-hidden="true"></canvas>
@@ -125,10 +125,20 @@
 <script>
 const $ = id => document.getElementById(id);
 const state = { file:null, url:"", recorder:null, chunks:[], busy:false };
-function loadStudio(params = "") {
+async function loadStudio(params = "") {
   const frame = $("studio-frame");
-  frame.dataset.loaded = "1";
-  frame.src = `/studio/?embed=1${params ? "&" + params : ""}`;
+  frame.dataset.loaded = "loading";
+  frame.srcdoc = '<body style="margin:0;display:grid;place-items:center;height:100vh;background:#08090b;color:#8d9ab0;font:12px Inter,sans-serif">Loading Studio…</body>';
+  try {
+    const response = await fetch(`/studio/?embed=1${params ? "&" + params : ""}`);
+    if (!response.ok) throw new Error(`Studio returned ${response.status}`);
+    const html = await response.text();
+    frame.srcdoc = html.replace(/<head>/i, `<head><base href="${location.origin}/">`);
+    frame.dataset.loaded = "1";
+  } catch (error) {
+    frame.dataset.loaded = "";
+    frame.srcdoc = `<body style="margin:0;display:grid;place-items:center;height:100vh;background:#08090b;color:#e4a0a8;font:12px Inter,sans-serif">${error.message}. Switch Home and back to retry.</body>`;
+  }
 }
 function prepareEmbeddedStudio() {
   const doc = $("studio-frame").contentDocument;
