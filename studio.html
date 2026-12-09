@@ -209,7 +209,14 @@ $("create").onclick = async () => {
   try {
     const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value});
     if (state.file) { status("Uploading your reference…"); params.set("cover", await uploadReference(state.file)); }
-    status("Opening Studio — review your settings and click Generate Song to start."); window.location.assign(`/studio/?${params.toString()}`);
+    const url = `/studio/?${params.toString()}`;
+    status("Opening Studio — review your settings and click Generate Song to start.");
+    const link = document.createElement("a");
+    link.href = url; link.target = "_self"; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => {
+      state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
+      $("status").innerHTML = `Still here? <a href="${url}" target="_blank" rel="noopener" style="color:#a9baff">Open Studio in a new tab →</a>`;
+    }, 4500);
   } catch (error) {
     status(error?.message || String(error), true); state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
   }
