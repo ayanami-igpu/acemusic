@@ -7,6 +7,7 @@ import importlib.util
 from functools import partial
 import os
 from pathlib import Path
+from threading import Lock, Thread
 from time import perf_counter, sleep
 from uuid import uuid4
 
@@ -32,6 +33,7 @@ def _prefer_wheel_rocm():
 _prefer_wheel_rocm()
 
 # These import torch, so they come after the library path is set above.
+from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
 from .. import checkpoint_bits  # noqa: E402
 from ...lm.stages import LMStages, Paused, serve  # noqa: E402
@@ -39,13 +41,16 @@ from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # n
 
 # The coordinator holds the decode while it renders a window; never longer than this.
 PAUSE_LIMIT_SECONDS = 15.0
+# Sequences one engine decodes together: songs of a group (``run_group``) run as separate
+# requests of the same AsyncLLM, which batches their decode steps.
+MAX_NUM_SEQS = 4
 
 
 def configure_architecture(config, *, architecture, injection_path, vocab_split_limit=None):
     """Give each core visit a native cache slot before vLLM allocates its caches."""
     from .lm_loop import configure_loop
 
-    config = configure_loop(config, depth=2, injection_path=injection_path)
+    config = configure_loop(config, depth=loop_depth(), injection_path=injection_path)
     if hasattr(config, "text_config"):
         config.architectures = [architecture]
         config.ace_vocab_split_limit = vocab_split_limit
@@ -53,7 +58,16 @@ def configure_architecture(config, *, architecture, injection_path, vocab_split_
 
 
 class AceMusicFlashLoopLM(LMStages):
-    """Use the release's shared plan → ABC → music-token session protocol with a native vLLM engine."""
+    """Use the release's shared plan → ABC → music-token session protocol with a native vLLM engine.
+
+    The AsyncLLM runs on an event loop of its own thread. A group's jobs each run ``LMStages.run``
+    in their own thread and submit their stage requests to that loop as they come, so vLLM's
+    scheduler batches whichever requests are in flight, each with its own seed, sampling
+    parameters and logits-processor settings, and each cancelled or finished on its own.
+    """
+
+    max_batch = MAX_NUM_SEQS
+    concurrent_rows = True
 
     def __init__(
         self,
@@ -86,9 +100,9 @@ class AceMusicFlashLoopLM(LMStages):
         register()
         checkpoint = Path(checkpoint).resolve()
         self.Sampling = SamplingParams
+        self.loop_depth = loop_depth()
         self.apc = apc
         self.context = 24576
-        self.stage_history = 0
         self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, extra_special_tokens={})
         self.first, self.last = contract.validate_music_tokenizer(self.tokenizer)
         self.think_id = self.tokenizer.convert_tokens_to_ids("</think>")
@@ -112,10 +126,18 @@ class AceMusicFlashLoopLM(LMStages):
 
         if apc:
             options["mamba_cache_mode"] = "align"
-        if kv_cache_memory_bytes is not None:
-            options["kv_cache_memory_bytes"] = kv_cache_memory_bytes
-        if gpu_memory_utilization is not None:
-            options["gpu_memory_utilization"] = gpu_memory_utilization
+        if kv_cache_memory_bytes is None or gpu_memory_utilization is None:
+            # vLLM's defaults (a 0.92 share, the cache from what is left) assume it owns the
+            # card; the DiT and the decoder share it, so what was not given is sized to it.
+            import torch
+
+            from ..vllm_budget import budget
+
+            kv_cache, share = budget(torch.cuda.get_device_properties(0).total_memory)
+            kv_cache_memory_bytes = kv_cache if kv_cache_memory_bytes is None else kv_cache_memory_bytes
+            gpu_memory_utilization = share if gpu_memory_utilization is None else gpu_memory_utilization
+        options["kv_cache_memory_bytes"] = kv_cache_memory_bytes
+        options["gpu_memory_utilization"] = gpu_memory_utilization
         # ACEMUSIC_SPLIT_VOCAB=1 keeps the embedding's text rows off the GPU in the music
         # stage (lm_vocab_split), on the native CUDA adapter. A drafter should then be one
         # reduced by lm_reduce_drafter.py, or it brings a full table of its own.
@@ -123,6 +145,8 @@ class AceMusicFlashLoopLM(LMStages):
         if self.split_vocab:
             # vLLM then computes the input embeddings outside the compiled backbone.
             options["enable_prompt_embeds"] = True
+        self._draft_checkpoint = DraftCheckpoint(checkpoint, drafter, self.loop_depth)
+        drafter = self._draft_checkpoint.path
         if drafter is not None:
             # The released drafter verifies seven proposed tokens and one bonus token.
             options["speculative_config"] = dict(
@@ -143,7 +167,7 @@ class AceMusicFlashLoopLM(LMStages):
             tensor_parallel_size=1,
             language_model_only=True,
             max_model_len=self.context,
-            max_num_seqs=4,
+            max_num_seqs=MAX_NUM_SEQS,
             max_num_batched_tokens=16384,
             enable_prefix_caching=apc,
             enforce_eager=enforce_eager,
@@ -160,7 +184,11 @@ class AceMusicFlashLoopLM(LMStages):
         )
         if self.split_vocab:
             options["logits_processors"].insert(0, f"{__package__}.lm_vocab_split:StageMarker")
+            # The split embedding follows the stage of the request admitted last, so its
+            # requests must not share a batch with another stage's.
+            self.max_batch = 1
         self.loop = None
+        self.holding = Lock()
         if async_stream:
             from vllm.engine.arg_utils import AsyncEngineArgs
             from vllm.v1.engine.async_llm import AsyncLLM
@@ -168,26 +196,44 @@ class AceMusicFlashLoopLM(LMStages):
             async def start():
                 return AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
 
-            self.loop = asyncio.new_event_loop()
-            self.engine = self.loop.run_until_complete(start())
+            self.start_loop()
+            self.engine = self.call(start())
         else:
             self.llm = LLM(**options)
             self.engine = self.llm.llm_engine
+            self.max_batch = 1
+
+    def start_loop(self):
+        """Run the engine's event loop on a thread of its own, shared by every job's thread."""
+        self.loop = asyncio.new_event_loop()
+        self.loop_thread = Thread(target=self.loop.run_forever, name="vllm-loop", daemon=True)
+        self.loop_thread.start()
+
+    def call(self, awaitable):
+        """Await on the engine's loop from a job's thread and return the result."""
+
+        async def wait():
+            return await awaitable
+
+        return asyncio.run_coroutine_threadsafe(wait(), self.loop).result()
 
     def hold(self):
-        """Between the coordinator's "pause" and "resume" messages, freeze this request inside vLLM.
+        """Between the coordinator's "pause" and "resume" messages, freeze the engine's requests.
 
-        ``keep`` mode leaves the request, its sampler state and its KV cache in place, so
-        resuming continues the same token stream. A pause never outlasts PAUSE_LIMIT_SECONDS,
-        so a lost "resume" cannot hang a song.
+        ``keep`` mode leaves the requests, their sampler state and their KV cache in place, so
+        resuming continues the same token streams. A pause never outlasts PAUSE_LIMIT_SECONDS,
+        so a lost "resume" cannot hang a song. The pause holds the whole engine: of a group's
+        threads, the first to see it pauses the engine and the others wait for its resume.
         """
         now = perf_counter()
-        self.loop.run_until_complete(self.engine.pause_generation(mode="keep", clear_cache=False))
-        try:
-            while self.controls.hold.is_set() and perf_counter() - now < PAUSE_LIMIT_SECONDS:
-                sleep(0.005)
-        finally:
-            self.loop.run_until_complete(self.engine.resume_generation())
+        with self.holding:
+            if self.controls.hold.is_set():
+                self.call(self.engine.pause_generation(mode="keep", clear_cache=False))
+                try:
+                    while self.controls.hold.is_set() and perf_counter() - now < PAUSE_LIMIT_SECONDS:
+                        sleep(0.005)
+                finally:
+                    self.call(self.engine.resume_generation())
         self.paused_seconds += perf_counter() - now
 
     def outputs(self, request_id, prompt, sampling, cancel):
@@ -201,12 +247,12 @@ class AceMusicFlashLoopLM(LMStages):
                     if self.controls.hold.is_set():
                         self.hold()
                     try:
-                        yield self.loop.run_until_complete(anext(iterator))
+                        yield self.call(anext(iterator))
                     except StopAsyncIteration:
                         return
             finally:
-                self.loop.run_until_complete(iterator.aclose())
-                self.loop.run_until_complete(self.engine.abort(request_id))
+                self.call(iterator.aclose())
+                self.call(self.engine.abort(request_id))
         else:
             self.engine.add_request(request_id, prompt, sampling)
             try:
@@ -220,8 +266,6 @@ class AceMusicFlashLoopLM(LMStages):
 
     def sample(self, state: dict, *, seed: int, limit: int, cancel, emit):
         """Emit new IDs as soon as vLLM reports them and abort only this request."""
-        # The window penalty of a resumed stage starts from the IDs it has already emitted.
-        self.stage_history = len(state["ids"])
         stage = state["stage"]
         prefix = state["prefix"] + state["ids"]
         remaining = min(limit - len(state["ids"]), self.context - len(prefix))
@@ -232,7 +276,11 @@ class AceMusicFlashLoopLM(LMStages):
         seen = 0
         first_result = True
         outputs = self.outputs(
-            request_id, {"prompt_token_ids": prefix}, self.sampling_params(stage, seed, remaining), cancel
+            request_id,
+            {"prompt_token_ids": prefix},
+            # The window penalty of a resumed stage starts from the IDs it has already emitted.
+            self.sampling_params(stage, seed, remaining, history=len(state["ids"])),
+            cancel,
         )
         with closing(outputs):
             for request in outputs:
@@ -268,11 +316,20 @@ class AceMusicFlashLoopLM(LMStages):
         raise RuntimeError("vLLM finished without a terminal output")
 
     def close(self):
-        """Stop the engine's worker processes."""
+        """Stop the engine's worker processes and its event loop."""
         if self.loop is not None:
-            self.engine.shutdown()
 
-    def sampling_params(self, stage, seed, remaining):
+            async def shutdown():
+                self.engine.shutdown()
+
+            self.call(shutdown())
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self.loop_thread.join(timeout=5)
+            if not self.loop.is_running():
+                self.loop.close()
+        self._draft_checkpoint.close()
+
+    def sampling_params(self, stage, seed, remaining, *, history=0):
         """Configure the distributions used to evaluate the released 128512 weights."""
         chosen = self.sampling[stage]
         params = dict(
@@ -286,7 +343,7 @@ class AceMusicFlashLoopLM(LMStages):
         extra = {}
         if chosen["window"]:
             extra.update(
-                ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=self.stage_history
+                ace_penalty=chosen["penalty"], ace_window=chosen["window"], ace_stage_history=history
             )
         if stage == "plan":
             stops = contract.cot_stop_token_ids(self.tokenizer)

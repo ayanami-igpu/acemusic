@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from ..backend import checkpoint_bits, converted_drafter
+from ..backend.vllm_budget import budget as vllm_budget
 from ..host.logging_setup import get_logger
 from ..process import NO_WINDOW
 from ..backend.cpp.engine import AUDIO_PROGRAM, DATA, LM_PROGRAM, program_directory
@@ -288,11 +289,16 @@ def configuration(args, device, backend, bits):
             config.bits = None  # vLLM reads packed tensors from --target.
             label = f"compressed-tensors INT{bits}" if bits < 16 else "BF16"
             total = device["gpu"].get("total_mib")
+            if total:
+                # The audio models share the card: the plan's budget for its size, whatever the
+                # executor was started with (a service on another runtime passes none, and the
+                # worker's old default was vLLM owning the card).
+                kv_cache, share = vllm_budget(total * 1024**2)
+                config.kv_cache_memory_bytes = min(config.kv_cache_memory_bytes or kv_cache, kv_cache)
+                if config.gpu_memory_utilization is None:
+                    config.gpu_memory_utilization = share
             if total and total <= 12 * 1024:
                 # Leave space for audio as in the 8/10 GiB measurements in backend/README.md.
-                config.kv_cache_memory_bytes = min(config.kv_cache_memory_bytes, 1024**3)
-                if config.gpu_memory_utilization is None:
-                    config.gpu_memory_utilization = 0.5
                 env["ACEMUSIC_LOW_VRAM"] = "1"
                 if total <= 10 * 1024 and config.drafter is None:
                     env["ACEMUSIC_SPLIT_VOCAB"] = "1"

@@ -5,6 +5,7 @@ from threading import Lock
 from time import perf_counter
 
 from ...lm import contract
+from ...lm.loop_config import DraftCheckpoint, loop_depth
 from ...host.loading import model_load
 from ...lm.stages import STOPS
 from . import sampled_round
@@ -29,10 +30,15 @@ class LoopLMRuntime:
     """Own the same checkpoint, draft model and stage heads in the benchmark and music worker."""
 
     def __init__(self, target, drafter):
-        self.target_path, self.drafter_path = target, drafter
+        self.target_path = target
+        self._draft_checkpoint = DraftCheckpoint(target, drafter, loop_depth())
+        self.drafter_path = self._draft_checkpoint.path
         self.lock = Lock()
         self.state = {}
         self.model = self.target = self.tokenizer = self.drafter = None
+
+    def close(self):
+        self._draft_checkpoint.close()
 
     def load_models(self, bits):
         """Load the target and drafter with the same precision and stage vocabulary."""
@@ -65,8 +71,10 @@ class LoopLMRuntime:
             target = Target(model, tokenizer)
             target.verify_tap()
         # The draft runs at the target's precision.
-        with model_load("DSpark drafter", self.drafter_path):
-            drafter, _ = load_drafter(self.drafter_path, quantize=bits != 16, bits=bits if bits != 16 else 4)
+        drafter = None
+        if self.drafter_path is not None:
+            with model_load("DSpark drafter", self.drafter_path):
+                drafter, _ = load_drafter(str(self.drafter_path), quantize=bits != 16, bits=bits if bits != 16 else 4)
         sampled_round.install()
         first, last = contract.validate_music_tokenizer(tokenizer)
         music = list(range(first, last + 1)) + sorted(contract.stop_token_ids(tokenizer))
@@ -102,6 +110,26 @@ class LoopLMRuntime:
         from mlx_dspark.generate import speculative_generate
 
         (temperature, top_k, top_p), rule = recipe[stage]
+        # mlx-dspark clamps a zero proposal limit to one. Route disabled stages
+        # through the target-only sampler even when another stage uses DSpark.
+        if self.drafter is None or draft == 0:
+            from .batch_round import batch_speculate
+
+            emitted = []
+            def commit(_row, tokens):
+                if streamer is None:
+                    return False
+                emitted.extend(tokens)
+                streamer.update(emitted)
+                return streamer.stopped
+
+            results, _ = batch_speculate(
+                self.target, self.tokenizer, None, [ids], limits=[limit], stops=STOPS[stage],
+                seed=seed, temperature=temperature, top_k=top_k, top_p=top_p, rule=rule,
+                stage=self.music_stage if stage == "music" else None, on_commit=commit,
+                prior_history=[list(history)],
+            )
+            return results[0]
         with sampled_round.use(*(rule or (1.0, 1)), history=history):
             return speculative_generate(
                 self.target,

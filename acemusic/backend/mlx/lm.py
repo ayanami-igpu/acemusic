@@ -7,6 +7,7 @@ from pathlib import Path
 from mlx_dspark.generate import _Streamer, eos_token_ids
 
 from ...lm import contract
+from ...lm.loop_config import loop_depth
 from ...lm.stages import LMStages, Paused, serve
 from . import batch_round
 from .lm_runtime import DRAFT_CAP, STOPS, LoopLMRuntime
@@ -73,7 +74,11 @@ class AceMusicFlashLoopLM(LMStages):
         # 1 GB per song until macOS killed a worker. 2 GiB, as in the audio worker, measured
         # the same decoding speed.
         mx.set_cache_limit(2 * 1024**3)
-        self.runtime = LoopLMRuntime(str(checkpoint), str(drafter))
+        self.loop_depth = loop_depth()
+        # With both stages disabled the worker needs only the target checkpoint.
+        if draft_text == 0 and draft_music == 0:
+            drafter = None
+        self.runtime = LoopLMRuntime(str(checkpoint), drafter)
         bits = int(os.environ.get("ACEMUSIC_WEIGHT_BITS", "4"))
         self.runtime.load_models(bits)
         self.weight_precision = "BF16" if bits == 16 else f"{bits}-bit"
@@ -114,6 +119,10 @@ class AceMusicFlashLoopLM(LMStages):
         if stream.marker and stream.stopped:
             return "stop", self.think_id if stage == "plan" else stream.marker
         return result.finish_reason, None
+
+    def close(self):
+        """Release the local HF config view owned by this worker."""
+        self.runtime.close()
 
     def draft_tokens(self, stage, rows):
         """Proposals per round: the requested length, else the table for that batch width."""
@@ -176,7 +185,7 @@ def main():
     """Start the resident MLX language model."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--drafter", type=Path, required=True, help="DSpark draft model")
+    parser.add_argument("--drafter", type=Path, help="DSpark draft model")
     parser.add_argument("--draft-text", type=int, help="draft proposals per round for text tokens")
     parser.add_argument("--draft-music", type=int, help="draft proposals per round for music tokens")
     args = parser.parse_args()

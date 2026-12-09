@@ -3,6 +3,10 @@
 from contextlib import contextmanager
 import math
 import re
+from pathlib import Path
+
+from ...lm.loop_config import ortho_epsilon
+from .loop_boundary import inject
 
 import torch
 import torch.nn.functional as F
@@ -36,7 +40,7 @@ def loop_forward(self, input_ids, positions, intermediate_tensors=None, inputs_e
                 state = self.loop_initial_state[token_positions]
             else:
                 state = hidden + residual
-            hidden, residual = state * self.loop_decay + write, None
+            hidden, residual = inject(state, self.loop_decay, write, self.loop_ortho_eps), None
         hidden, residual = layer(positions=positions, hidden_states=hidden, residual=residual)
         self._maybe_add_hidden_state(aux_hidden_states, index + 1, hidden, residual)
     hidden = self.loop_final_norm(hidden, residual)
@@ -99,6 +103,7 @@ def attach_loop(decoder, owner):
         raise ValueError("Unexpected Flash logical layer count")
     decoder.loop_visit_starts = frozenset(CORE[0] + visit * len(CORE) for visit in range(depth))
     decoder.loop_depth = depth
+    decoder.loop_ortho_eps = owner.ortho_eps
     decoder.loop_weights_shared = False
     for name, source in (
         ("loop_projection", "injection_projection"),
@@ -179,6 +184,7 @@ if amd_qwen35 is not None:
                 raise ValueError("The Flash learned injection path is required")
             from safetensors.torch import load_file
 
+            self.ortho_eps = ortho_epsilon(Path(injection_path).parent)
             weights = load_file(injection_path)
             if set(weights) != {"projection.weight", "log_a", "dt_bias"}:
                 raise ValueError("Unexpected Flash injection parameter names")

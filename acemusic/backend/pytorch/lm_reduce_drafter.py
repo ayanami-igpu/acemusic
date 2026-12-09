@@ -24,7 +24,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import tempfile
 
 
@@ -75,9 +74,7 @@ def reduce_drafter(source: Path, target: Path, out: Path):
     config = json.loads((source / "config.json").read_text(encoding="utf-8"))
     config["draft_vocab_size"] = rows
     (out / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8", newline="\n")
-    for path in source.iterdir():
-        if path.name not in ("model.safetensors", "config.json") and path.is_file():
-            shutil.copy2(path, out / path.name)
+    # The target provides the tokenizer. The two files above are the entire inference export.
     return {
         "text_limit": limit,
         "vocabulary": vocabulary,

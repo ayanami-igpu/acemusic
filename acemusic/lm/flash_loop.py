@@ -28,7 +28,7 @@ returns minus infinity elsewhere, which also skips reading the rest of the table
 """
 
 from dataclasses import dataclass
-import json
+from acemusic.lm.loop_config import loop_depth, ortho_epsilon
 import math
 from pathlib import Path
 
@@ -52,6 +52,7 @@ class _Loop:
     """Loop constants plus the two values one forward hands from layer to layer."""
 
     def __init__(self, width, directory):
+        self.ortho_eps = ortho_epsilon(directory)
         weights = mx.load(str(directory / "weights.safetensors"))
         self.projection = weights["projection.weight"].astype(mx.bfloat16)
         step = nn.softplus(weights["dt_bias"].astype(mx.float32))
@@ -110,7 +111,14 @@ class Boundary(_Wrapped):
                 state = loop.initial[start : start + length]
         else:
             state = hidden
-        return self.layer(state * loop.decay + loop.write, mask=mask, cache=cache)
+        retained = state * loop.decay
+        if loop.ortho_eps is not None:
+            value, anchor = retained.astype(mx.float32), loop.write.astype(mx.float32)
+            coefficient = (value * anchor).sum(axis=-1, keepdims=True) / (
+                (anchor * anchor).sum(axis=-1, keepdims=True) + loop.ortho_eps
+            )
+            retained = (value - coefficient * anchor).astype(retained.dtype)
+        return self.layer(retained + loop.write, mask=mask, cache=cache)
 
 
 class Head(nn.Module):
@@ -189,7 +197,7 @@ class Model(_Qwen35):
         tower = self.language_model.model
         physical = list(tower.layers)
         directory = Path(self.args.checkpoint) / "loop"
-        depth = json.loads((directory / "config.json").read_text())["depth"]
+        depth = loop_depth()
         loop = _Loop(self.language_model.args.hidden_size, directory)
         tap = next(i for i in range(CORE.start) if not physical[i].is_linear)
         logical = physical[: CORE.start]

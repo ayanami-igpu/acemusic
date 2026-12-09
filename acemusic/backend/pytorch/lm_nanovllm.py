@@ -95,6 +95,7 @@ class AceMusicFlashNanoVLLMLM(LMStages):
         self.cot_stops = contract.cot_stop_token_ids(self.tokenizer)
         log.info("building the Flash loop from {}", checkpoint)
         self.runner = NanoVLLMRunner(checkpoint, device=device, dtype=dtype, context=context or 24576, eager=eager)
+        self.loop_depth = (len(self.runner.model.layout) - 16) // 8
         self.config = self.runner.config
         self.weight_precision = self.runner.weight_precision
         # A packed layer keeps its weights as buffers, so both lists have to be counted; the

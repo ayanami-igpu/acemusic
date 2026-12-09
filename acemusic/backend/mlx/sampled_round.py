@@ -167,10 +167,13 @@ class StageVocabulary:
         self.model, self.drafter = model, drafter
         self.ids = sorted(ids)
         self.to_token = mx.array(self.ids, dtype=mx.int32)  # stage index -> token id
-        size = drafter.config.vocab_size
+        size = model.language_model.model.embed_tokens.weight.shape[0]
         self.to_index = mx.full((size,), -1, dtype=mx.int32)  # token id -> stage index
         self.to_index[self.to_token] = mx.arange(len(self.ids), dtype=mx.int32)
         self.index_of = {token: index for index, token in enumerate(self.ids)}
+        if drafter is None:
+            mx.eval(self.to_token, self.to_index)
+            return
         markov = drafter.markov_head
         self.full = (drafter.lm_head, markov.markov_w2 if markov is not None else None)
         self.rows = tuple(None if layer is None else _rows_of(layer, self.to_token) for layer in self.full)
@@ -178,6 +181,8 @@ class StageVocabulary:
 
     def _draft(self, on):
         drafter = self.drafter
+        if drafter is None:
+            return
         head, markov = self.rows if on else self.full
         drafter.lm_head = head
         if markov is not None:

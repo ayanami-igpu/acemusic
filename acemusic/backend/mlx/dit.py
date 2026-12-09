@@ -38,6 +38,7 @@ def _gdn(layer, x, kernel):
     q = q.reshape(batch, time, layer.num_k_heads, layer.head_k_dim)
     k = k.reshape(q.shape)
     v = v.reshape(batch, time, layer.num_v_heads, layer.head_v_dim)
+    refiner_query = q  # The historical GDN writer used the post-convolution query before L2 normalization.
     q = q * mx.rsqrt(mx.sum(q * q, axis=-1, keepdims=True) + 1e-6)
     k = k * mx.rsqrt(mx.sum(k * k, axis=-1, keepdims=True) + 1e-6)
     a = layer.in_proj_a(x).astype(mx.float32)
@@ -56,11 +57,69 @@ def _gdn(layer, x, kernel):
     out = out.astype(x.dtype).astype(mx.float32)
     normalized = mx.fast.rms_norm(out, None, layer.layer_norm_epsilon).astype(x.dtype) * layer.norm.weight
     gate = nn.silu(layer.in_proj_z(x).reshape(v.shape).astype(mx.float32))
-    return layer.out_proj((normalized * gate).astype(x.dtype).reshape(batch, time, -1))
+    return layer.out_proj((normalized * gate).astype(x.dtype).reshape(batch, time, -1)), refiner_query
+
+
+def _refiner_constants(weights, config, *, bidirectional):
+    """Extract a complete six-layer refiner set before native strict weight loading."""
+    fields = ("refiner_key", "refiner_value", "refiner_scale")
+    found = {key for key in weights if key.rsplit(".", 1)[-1] in fields}
+    if not found:
+        return {}
+    expected = {f"layers.{i}.{name}" for i in range(18, 24) for name in fields}
+    if not bidirectional or config["num_hidden_layers"] != 24 or config["hidden_size"] != 2048 or found != expected:
+        raise ValueError("Refiner constants must cover exactly the six final Flash DiT blocks")
+    result = {}
+    for i in range(18, 24):
+        key, value, scale = (weights.pop(f"layers.{i}.{name}") for name in fields)
+        if (
+            key.shape != (16, 2048)
+            or value.shape != key.shape
+            or scale.shape != ()
+            or key.dtype != mx.bfloat16
+            or value.dtype != mx.bfloat16
+            or scale.dtype != mx.float32
+        ):
+            raise ValueError(f"Invalid shape or dtype of the refiner constants for layer {i}")
+        # Materialize the per-head views once, independently of the song length.
+        heads = config["num_attention_heads"] if i in (19, 23) else config["linear_num_key_heads"]
+        dim = 2048 // heads
+        key = key.reshape(16, heads, dim).transpose(1, 0, 2)
+        value = value.reshape(16, heads, dim).transpose(1, 0, 2)
+        mx.eval(key, value, scale)
+        result[i] = key, value, scale
+    return result
+
+
+def _attention_with_query(layer, x, mask):
+    """Run native attention and recover its normalized, rotated query."""
+    # mlx-lm exposes only the mixed output. Keep its attention implementation and
+    # construct the same query expression for MLX's compiled graph to share.
+    output = layer(x, mask)
+    q, _ = mx.split(layer.q_proj(x).reshape(*x.shape[:2], layer.num_attention_heads, -1), 2, axis=-1)
+    q = layer.rope(layer.q_norm(q).transpose(0, 2, 1, 3))
+    return output, q.transpose(0, 2, 1, 3)
+
+
+def _apply_refiner(output, query, constants, audio_start, mask):
+    """Read 16 refiner vectors only at valid audio positions, before the residual."""
+    key, value, scale = constants
+    batch, _, heads, dim = query.shape
+    q = query[:, audio_start:].transpose(0, 2, 1, 3)
+    delta = mx.fast.scaled_dot_product_attention(q, key[None], value[None], scale=dim**-0.5)
+    delta = delta.transpose(0, 2, 1, 3).reshape(batch, -1, heads * dim)
+    audio = output[:, audio_start:]
+    marked = audio + (delta.astype(mx.float32) * scale).astype(audio.dtype)
+    if mask is not None:
+        # The same valid endpoint used by the reverse scan excludes streaming padding.
+        valid = mx.isfinite(mask[..., audio_start:]).reshape(1, -1, 1)
+        marked = mx.where(valid, marked, audio)
+    return mx.concatenate((output[:, :audio_start], marked), axis=1)
 
 
 class Tower:
     def __init__(self, config, weights, *, norm, bidirectional, bits=16):
+        self.refiner_constants = _refiner_constants(weights, config, bidirectional=bidirectional)
         args = TextModelArgs.from_dict({"model_type": "qwen3_5", **config})
         self.layers = [DecoderLayer(args, i) for i in range(args.num_hidden_layers)]
         self.eps, self.norm, self.bidirectional = args.rms_norm_eps, norm, bidirectional
@@ -93,17 +152,29 @@ class Tower:
         mx.eval([layer.parameters() for layer in self.layers])
         self.compiled = mx.compile(self.forward)
 
-    def forward(self, x, attention=None, reverse=None):
+    def forward(self, x, attention=None, reverse=None, audio_start=None):
         # Keep the default dispatch for short prefixes, including the text encoders.
         kernel = self.gdn_kernel if x.shape[1] >= WINDOW_FRAMES else gated_delta.gated_delta_kernel
         for index, layer in enumerate(self.layers):
             normalized = _rms(x, layer.input_layernorm.weight, self.eps)
+            constants = self.refiner_constants.get(index)
             if not layer.is_linear:
-                update = layer.self_attn(normalized, attention)
+                if constants is None:
+                    update = layer.self_attn(normalized, attention)
+                else:
+                    update, query = _attention_with_query(layer.self_attn, normalized, attention)
             elif self.bidirectional and index % 2 == 1:
-                update = _gdn(layer.linear_attn, normalized[:, reverse], kernel)[:, reverse]
+                update, query = _gdn(layer.linear_attn, normalized[:, reverse], kernel)
+                update = update[:, reverse]
+                if constants is not None:
+                    # Put the query back in song order before selecting audio positions.
+                    query = query[:, reverse]
             else:
-                update = _gdn(layer.linear_attn, normalized, kernel)
+                update, query = _gdn(layer.linear_attn, normalized, kernel)
+            if constants is not None:
+                if audio_start is None:
+                    raise ValueError("Refiner inference requires the native audio start position")
+                update = _apply_refiner(update, query, constants, audio_start, attention)
             x = x + update
             x = x + layer.mlp(_rms(x, layer.post_attention_layernorm.weight, self.eps))
         return _rms(x, self.norm, self.eps)
@@ -222,7 +293,7 @@ class AceMusicFlashDiT:
         time_embedding = mx.concatenate((mx.cos(theta), mx.sin(theta)))[None].astype(mx.bfloat16)
         time_embedding = self._linear(nn.silu(self._linear(time_embedding, "t_embed.mlp.0")), "t_embed.mlp.2")
         sequence = mx.concatenate((text, time_embedding, audio))[None]
-        hidden = self.backbone.forward(sequence, attention, reverse)[0, -audio.shape[0] :]
+        hidden = self.backbone.forward(sequence, attention, reverse, text.shape[0] + 1)[0, -audio.shape[0] :]
         weight = self.weights["model.proj_out.weight"]
         bias = self.weights["model.proj_out.bias"]
         expanded = mx.stack([mx.addmm(bias, hidden, weight[..., i]) for i in range(self.patch)], axis=1)

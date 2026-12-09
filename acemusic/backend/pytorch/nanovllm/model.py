@@ -24,6 +24,9 @@ import math
 import re
 from pathlib import Path
 
+from ....lm.loop_config import loop_depth, ortho_epsilon
+from ..loop_boundary import inject
+
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -57,6 +60,7 @@ class LoopInjection(nn.Module):
     def __init__(self, directory, width, context, dtype):
         super().__init__()
         directory = Path(directory)
+        self.ortho_eps = ortho_epsilon(directory)
         weights = directory / "weights.safetensors"
         if not weights.is_file():
             raise FileNotFoundError(f"the loop's injection weights are missing: {weights}")
@@ -287,7 +291,7 @@ class LoopedQwen35(nn.Module):
                     state = injection.initial_state[positions]
                 else:
                     state = hidden
-                hidden = state * injection.decay + write
+                hidden = inject(state, injection.decay, write, injection.ortho_eps)
             hidden = self.blocks[physical](
                 hidden,
                 cos=cos,
@@ -327,9 +331,7 @@ def load_looped(checkpoint, *, device, dtype, context=DEFAULT_CONTEXT, depth=Non
     checkpoint = Path(checkpoint)
     raw = json.loads((checkpoint / "config.json").read_text(encoding="utf-8"))
     options = dict(raw.get("text_config") or raw)
-    loop_config = checkpoint / "loop" / "config.json"
-    loop = json.loads(loop_config.read_text(encoding="utf-8")) if loop_config.is_file() else {}
-    depth = loop.get("depth", 2) if depth is None else depth
+    depth = loop_depth() if depth is None else depth
     if len(options["layer_types"]) != 24:
         raise ValueError("the Flash loop needs the original 24-layer Qwen3.5-2B checkpoint")
     options["dtype"] = dtype

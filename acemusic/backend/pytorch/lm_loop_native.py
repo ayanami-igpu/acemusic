@@ -12,27 +12,26 @@ import gc
 
 import torch
 import torch.nn.functional as F
+from .nvrtc import expose_nvrtc_builtins
+from .loop_boundary import inject
 from .lm_loop import AceLoopedQwen35ForConditionalGeneration, CORE
 from vllm.model_executor.models.qwen3_5 import Qwen3_5ForConditionalGeneration
 
 
 class AceNativeFlashLoop2(AceLoopedQwen35ForConditionalGeneration):
-    """Two core visits on the native compiled backbone, with the original boundary arithmetic.
+    """Execute one to three core visits with separate cache slots on the native backbone.
 
-    The original forward does, at the start of each core visit (logical 8, 16):
-
-    * first visit: ``write = P(hidden + residual) * scale``,
-      ``hidden = initial_state[position] * decay + write``
-    * second visit: ``hidden = (hidden + residual) * decay + write``
-
-    and sets ``residual = None``. The second visit reuses the first visit's
-    ``write`` from the same forward pass, so the first hook keeps it on the module.
+    The first hook saves the prelude's projected write and starts from the position
+    table. Later visits reuse that write and retain the previous visit's state.
+    The checkpoint selects additive or orthogonal injection.
     """
 
     def __init__(self, *, vllm_config, prefix="model"):
+        compiler_libraries = expose_nvrtc_builtins(vllm_config.model_config.quantization)
         super().__init__(vllm_config=vllm_config, prefix=prefix)
-        if self.depth != 2:
-            raise ValueError("The native looped-model adapter requires exactly two core visits")
+        self._compiler_libraries = compiler_libraries
+        if self.depth < 1:
+            raise ValueError("The native looped-model adapter needs at least one core visit")
         layers = self.language_model.model.layers
         # Quantized linear kernels (Marlin for compressed-tensors INT4/INT8) repack their
         # weights once in process_weights_after_loading. Repeated core visits must use the
@@ -47,7 +46,8 @@ class AceNativeFlashLoop2(AceLoopedQwen35ForConditionalGeneration):
                     if isinstance(module, LinearBase):
                         layers[index].set_submodule(name, module)
         layers[CORE[0]].register_forward_pre_hook(self.inject, with_kwargs=True)
-        layers[CORE[0] + len(CORE)].register_forward_pre_hook(self.reinject, with_kwargs=True)
+        for visit in range(1, self.depth):
+            layers[CORE[0] + visit * len(CORE)].register_forward_pre_hook(self.reinject, with_kwargs=True)
         # Optional: text rows of the embedding leave the GPU in the music stage (lm_vocab_split).
         self.vocab_split_limit = getattr(vllm_config.model_config.hf_config, "ace_vocab_split_limit", None)
         self.vocab_split = None
@@ -90,19 +90,19 @@ class AceNativeFlashLoop2(AceLoopedQwen35ForConditionalGeneration):
     compute_logits_local = compute_logits
 
     def inject(self, _layer, args, kwargs):
-        """First core visit: one pass through the core, keeping what it wrote for the second."""
+        """First core visit: one pass through the core, keeping what it wrote for later visits."""
         hidden, residual, positions = (kwargs[name] for name in ("hidden_states", "residual", "positions"))
         token_positions = positions[0] if positions.ndim == 2 else positions
         write = F.linear(hidden + residual, self.injection_projection) * self.injection_scale
         self.loop_write = write
-        kwargs["hidden_states"] = self.initial_state[token_positions] * self.injection_decay + write
+        kwargs["hidden_states"] = inject(self.initial_state[token_positions], self.injection_decay, write, self.ortho_eps)
         kwargs["residual"] = None
         return args, kwargs
 
     def reinject(self, _layer, args, kwargs):
-        """Second core visit: decay the first visit's output and add the same write."""
+        """Every later core visit: decay the previous visit's output and add the same write."""
         state = kwargs["hidden_states"] + kwargs["residual"]
-        kwargs["hidden_states"] = state * self.injection_decay + self.loop_write
+        kwargs["hidden_states"] = inject(state, self.injection_decay, self.loop_write, self.ortho_eps)
         kwargs["residual"] = None
         return args, kwargs
 

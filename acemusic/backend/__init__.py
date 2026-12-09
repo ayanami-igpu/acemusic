@@ -246,10 +246,9 @@ def worker_commands(args):
         # The service also uses this setting when replacing just the resident LM.
         os.environ["ACEMUSIC_WEIGHT_BITS"] = str(args.bits or 4)
         lm_worker = [args.ar_python, "-m", "acemusic.backend.mlx.lm", "--checkpoint", str(args.target)]
-        if not args.drafter:
-            raise ValueError("The MLX language model needs the DSpark checkpoint. Supply --drafter PATH.")
-        lm_worker.extend(["--drafter", str(args.drafter)])
-        # MLX still loads the checkpoint for the music stage's head; the lengths only cap proposals.
+        if args.drafter and (Path(args.drafter) / "config.json").is_file():
+            lm_worker.extend(["--drafter", str(args.drafter)])
+        # The worker uses these caps to select target-only decoding per stage.
         for name in ("draft_text", "draft_music"):
             if getattr(args, name) is not None:
                 lm_worker.extend(["--" + name.replace("_", "-"), str(getattr(args, name))])
@@ -299,9 +298,9 @@ def worker_commands(args):
             "acemusic.backend.pytorch.lm",
             "--checkpoint",
             str(args.target),
-            "--kv-cache-memory-bytes",
-            str(args.kv_cache_memory_bytes),
         ]
+        if args.kv_cache_memory_bytes is not None:
+            lm_worker.extend(["--kv-cache-memory-bytes", str(args.kv_cache_memory_bytes)])
         if args.gpu_memory_utilization is not None:
             lm_worker.extend(["--gpu-memory-utilization", str(args.gpu_memory_utilization)])
         if args.drafter:
@@ -319,6 +318,13 @@ def worker_commands(args):
             "--lm",
             str(converted(gguf, "lm.gguf")),
         ]
+        source = Path(args.dit) / "weights.safetensors"
+        if source.is_file():
+            from ..dit_banks import bank_digest
+
+            fingerprint = bank_digest(source)
+            if fingerprint:
+                audio_worker.extend(["--expected-bank", fingerprint])
     elif audio == "mlx":
         audio_worker = [
             "env",
@@ -379,13 +385,12 @@ def add_model_arguments(parser):
     parser.add_argument(
         "--kv-cache-memory-bytes",
         type=int,
-        default=12 * 1024**3,
-        help="vLLM KV cache budget in bytes (default: 12 GiB on the shared GPU)",
+        help="vLLM KV cache budget in bytes (default: sized to the GPU, which the audio models share)",
     )
     parser.add_argument(
         "--gpu-memory-utilization",
         type=float,
-        help="vLLM startup check: share of the GPU that must be free (vLLM default 0.92)",
+        help="vLLM's share of the GPU (default: sized to the GPU, which the audio models share)",
     )
     parser.add_argument(
         "--staged",

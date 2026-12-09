@@ -2,6 +2,9 @@
 
 import math
 import re
+from pathlib import Path
+
+from ...lm.loop_config import ortho_epsilon
 
 import torch
 import torch.nn.functional as F
@@ -74,6 +77,7 @@ class AceLoopedQwen35ForConditionalGeneration(Qwen3_5ForConditionalGeneration):
             persistent=False,
         )
         injection_path = getattr(vllm_config.model_config.hf_config, "ace_loop_injection_path", None)
+        self.ortho_eps = ortho_epsilon(Path(injection_path).parent) if injection_path else None
         scale = torch.ones(width, dtype=sample.dtype, device=sample.device)
         decay = torch.full_like(scale, math.exp(-1.0))
         if injection_path is not None:

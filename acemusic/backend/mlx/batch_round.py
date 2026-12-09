@@ -155,6 +155,7 @@ def batch_speculate(
     stage=None,
     on_commit=None,
     inspect=None,
+    prior_history=None,
 ):
     """Decode ``prompts`` (token id lists) together; returns ``(results, prefill_seconds)``.
 
@@ -169,20 +170,29 @@ def batch_speculate(
     compare the batch's caches with a single request's.
     """
     mx.random.seed(seed)
-    config = drafter.config
-    tap, mask_token = list(config.target_layer_ids), int(config.mask_token_id)
+    # Disabled stages need neither the draft taps nor updates to its context.
+    if draft_tokens == 0:
+        drafter = None
+    # The library's batched prefill expects at least one tap. A target-only run
+    # uses one valid layer and never builds or updates a draft context.
+    tap = [0] if drafter is None else list(drafter.config.target_layer_ids)
+    mask_token = None if drafter is None else int(drafter.config.mask_token_id)
     head = target._inner.model.embed_tokens
-    drafted_count = min(int(draft_tokens), drafter.max_draft)  # a draft block holds no more
+    drafted_count = 0 if drafter is None else min(int(draft_tokens), drafter.max_draft)
     started = perf_counter()
 
     # Prefill row by row with the stock single-request path, then merge the caches.
     row_caches, contexts, firsts = [], [], []
     for ids in prompts:
-        cache, context = target.make_cache(), drafter.make_ctx_cache()
+        cache = target.make_cache()
+        context = None if drafter is None else drafter.make_ctx_cache()
         logits, _ = _prefill_tapped(target, list(ids), cache, tap, drafter=drafter, ctx_caches=context)
         firsts.append(logits[0, -1])
         row_caches.append(cache)
         contexts.append(context)
+    if prior_history and rule:
+        firsts = [penalize_rows(logits[None], history[-rule[1]:], None, *rule)[0]
+                  for logits, history in zip(firsts, prior_history)]
     first = sample_probs(
         truncate(mx.softmax(mx.stack(firsts).astype(mx.float32) * (1.0 / temperature), axis=-1), top_p, top_k)
     )
@@ -196,7 +206,8 @@ def batch_speculate(
     trackers = [_RowTracker(tokenizer, [pending[r]], max_new_tokens=[limits[r]], stops=[stops]) for r in range(count)]
     cached = [len(ids) for ids in prompts]  # tokens each row's caches hold
     window = rule[1] if rule else 0
-    history = [[pending[r]] for r in range(count)]  # last generated tokens, as token ids
+    history = [(previous + [token])[-window:] for previous, token in
+               zip(prior_history or [[] for _ in prompts], pending)]
     active = list(range(count))  # batch position -> request
     if on_commit:
         for r in active:
@@ -257,9 +268,10 @@ def batch_speculate(
         for position, r in enumerate(active):
             n = accepted[position]
             committed = [int(token) for token in drafts[position][:n]] + [next_token[position]]
-            drafter.update_context(
-                fused[position : position + 1, : n + 1], ctx_offset=cached[r], ctx_caches=contexts[r]
-            )
+            if drafter is not None:
+                drafter.update_context(
+                    fused[position : position + 1, : n + 1], ctx_offset=cached[r], ctx_caches=contexts[r]
+                )
             cached[r] += n + 1
             before = len(trackers[r].out_ids[0])
             trackers[r].commit(0, committed, accept_len=len(committed))

@@ -92,10 +92,15 @@ def serve(args):
             # Use relative array names on the pipe even when the user's temp path contains spaces.
             with model_load("DiT + audio decoder (combined)", f"{args.dit}; {args.decoder}"):
                 command = [AUDIO_PROGRAM, "--dit", args.dit.resolve(), "--decoder", args.decoder.resolve()]
+                if args.expected_bank:
+                    command.extend(["--expected-bank", args.expected_bank])
                 if args.device:
                     command.extend(["--device", args.device])
                 program = Program(command, cwd=folder)
                 workers.callback(program.close)
+                # Older binaries can ignore unknown arguments. Require the native loader's acknowledgement.
+                if args.expected_bank and program.ready[-1] != args.expected_bank:
+                    raise RuntimeError("The C++ audio binary needs an update for this refiner DiT")
             with model_load("Audio text tokenizer", args.lm):
                 vocab = Program([LM_PROGRAM, "--model", args.lm, "--vocab-only"])
                 workers.callback(vocab.close)
@@ -109,6 +114,7 @@ def serve(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expected-bank", help="Fixed bank fingerprint from the source checkpoint")
     parser.add_argument("--dit", type=Path, required=True, help="DiT GGUF")
     parser.add_argument("--decoder", type=Path, required=True, help="audio decoder GGUF")
     parser.add_argument("--lm", type=Path, required=True, help="language-model GGUF, for its tokenizer")

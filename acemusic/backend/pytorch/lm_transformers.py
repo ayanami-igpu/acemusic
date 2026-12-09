@@ -27,6 +27,9 @@ from pathlib import Path
 import re
 from time import perf_counter
 
+from ...lm.loop_config import loop_depth, ortho_epsilon
+from .loop_boundary import inject
+
 import torch
 import torch.nn as nn
 
@@ -58,6 +61,7 @@ class LoopInjection(nn.Module):
     def __init__(self, directory, width, context, dtype):
         super().__init__()
         directory = Path(directory)
+        self.ortho_eps = ortho_epsilon(directory)
         weights = directory / "weights.safetensors"
         if not weights.is_file():
             raise FileNotFoundError(f"the loop's injection weights are missing: {weights}")
@@ -117,7 +121,7 @@ class Boundary(nn.Module):
                 raise RuntimeError("the second core visit ran without the first one in the same forward")
             state = hidden_states
         return self.layer(
-            state * loop.decay + loop.write,
+            inject(state, loop.decay, loop.write, loop.ortho_eps),
             position_embeddings=position_embeddings,
             attention_mask=attention_mask,
             position_ids=position_ids,
@@ -152,8 +156,7 @@ def load_looped_model(checkpoint, *, device, dtype):
     checkpoint = Path(checkpoint)
     raw = json.loads((checkpoint / "config.json").read_text(encoding="utf-8"))
     options = dict(raw.get("text_config") or raw)
-    loop_config = checkpoint / "loop" / "config.json"
-    depth = json.loads(loop_config.read_text(encoding="utf-8"))["depth"] if loop_config.is_file() else 2
+    depth = loop_depth()
     types = options["layer_types"]
     if len(types) != len(PREFIX) + len(CORE) + len(SUFFIX):
         raise ValueError(f"the Flash loop needs the original 24-layer Qwen3.5-2B, not {len(types)} layers")
@@ -314,6 +317,7 @@ class AceMusicFlashTransformersLM(LMStages):
         self.text_limit = self.tokenizer.convert_tokens_to_ids("<|endoftext|>")
         self.stops = contract.stop_token_ids(self.tokenizer)
         self.cot_stops = contract.cot_stop_token_ids(self.tokenizer)
+        self.loop_depth = loop_depth()
         self.context = context
         self.weight_precision = {torch.bfloat16: "BF16", torch.float16: "F16", torch.float32: "FP32"}[self.dtype]
         log.info("building the Flash loop from {} onto {} as {}", checkpoint, self.device, self.weight_precision)

@@ -1,5 +1,7 @@
 # Flash inference backends
 
+English · [简体中文](../../docs/i18n/zh/acemusic/backend/README.md) · [日本語](../../docs/i18n/ja/acemusic/backend/README.md) · [한국어](../../docs/i18n/ko/acemusic/backend/README.md)
+
 The command line and web service use the same session coordinator. It owns the music-token timeline, fixed-window streaming, whole-song rendering and audio publication. Backend selection changes the resident models that answer its requests.
 
 | Directory | Language model | Music tokens → latent → PCM |
@@ -7,6 +9,12 @@ The command line and web service use the same session coordinator. It owns the m
 | `mlx/` | The looped language model with the DSpark drafter | MLX DiT and audio decoder |
 | `pytorch/` | The looped language model in a Linux vLLM worker, on plain Transformers (`--lm-backend transformers`), or on the captured-graph runtime (`--lm-backend nanovllm`) | PyTorch DiT and audio decoder |
 | `src/cpp/` | The looped language model on llama.cpp, with the DSpark drafter when converted | DiT and audio decoder on llama.cpp's ggml |
+
+### DiT refiner weights
+
+PyTorch, MLX and C++ recognize checkpoints with an audio watermark stored as three tensors on each of the final six blocks. They use the checkpoint's keys, values and scale to apply the refiner at audio positions using each backend’s standard scaled dot-product attention. The DiT accepts the usual generation inputs. A publisher can merge trained LoRA projections into the native matrices before export. Each audio query still depends on the current denoising step.
+
+Convert the selected release with `convert_dit.py` as shown below, then use the matching C++ audio binary. The F16 DiT GGUF stores all six refiner banks as F32, retaining the source BF16 key/value entries and F32 scales exactly. When the source checkpoint is present, the service checks its bank fingerprint against the converted model during startup.
 
 ## Check the PyTorch audio models independently
 
@@ -31,7 +39,6 @@ Run from the repository root. All backends read the same models directory, `mode
 | --- | --- |
 | `lm/` | Language-model checkpoint: `model.safetensors`, `config.json`, the tokenizer files and `loop/` (`config.json`, `weights.safetensors`) |
 | `drafter/` | DSpark draft model: `model.safetensors`, `config.json`. Used by the MLX language model; vLLM accepts an explicit `--drafter` or the local cache prepared by `acemusic setup --with-drafter` |
-| `drafter-fp8/`, `drafter-mxfp8/` | The draft model quantized like `lm-fp8/` and `lm-mxfp8/`; its input embedding, output head and Markov bias stay in BF16. `acemusic setup --with-drafter` prepares the cache from the one matching the language model |
 | `dit/` | `weights.safetensors`, `config.json` and `tokenizer/` |
 | `decoder/` | `weights.safetensors` and `config.json` |
 
@@ -47,9 +54,23 @@ python -m acemusic.generate \
   --caption "$CAPTION" --lyrics "$LYRICS" --abc --out runs
 ```
 
-The coordinator uses NumPy and SciPy on all platforms. Each completed session saves the raw 48 kHz stereo decoder output in `audio.f32`. CLI exports and workbench downloads apply one BS.1770 integrated gain targeting −16 LUFS before a 4× oversampled soft clip (−2 dB knee, −0.01 dB threshold), then write 24-bit stereo WAV. The clipper can slightly change the final loudness. Live playback streams the original float samples directly from the decoder. Opening or replaying a finished version uses one gain for the whole track. Streaming is the CLI default. Add `--whole-song` to render once after the final music token. Omitting `--seed` generates a new song seed. When the two workers share a GPU, vLLM uses a 12 GiB KV cache by default. Set `--kv-cache-memory-bytes` to change its size.
+The coordinator uses NumPy and SciPy on all platforms. Each completed session saves the raw 48 kHz stereo decoder output in `audio.f32`. CLI exports and workbench downloads apply one BS.1770 integrated gain targeting −16 LUFS before a 4× oversampled soft clip (−2 dB knee, −0.01 dB threshold), then write 24-bit stereo WAV. The clipper can slightly change the final loudness. Live playback streams the original float samples directly from the decoder. Opening or replaying a finished version uses one gain for the whole track. Streaming is the CLI default. Add `--whole-song` to render once after the final music token. Omitting `--seed` generates a new song seed. When the two workers share a GPU, vLLM's KV cache and memory share are sized to the card, from 512 MiB and 0.3 on a 10 GB card to 4 GiB and 0.6 above 22 GB. Set `--kv-cache-memory-bytes` and `--gpu-memory-utilization` to change them.
 
-On Apple Silicon the default LM and audio backends are MLX. To run the PyTorch audio stack on Metal, pass `--backend pytorch --audio-device mps --lm-backend mlx`, with `drafter/` present in the models directory. Each worker can have its own Python environment. On Linux, PyTorch uses device `cuda` for either CUDA or ROCm.
+Loop depth is chosen when the language model starts. Set `ACEMUSIC_LOOP_DEPTH` to `1`, `2` (default), or `3`. Each visit to core layers 8–15 shares their weights and has its own cache. The jointly trained checkpoint supports all three depths. Its `loop/config.json` selects orthogonal injection at each visit. The previous checkpoint used additive injection and was trained at depth 2.
+
+MLX and the PyTorch workers read the same loop configuration. A new GGUF converted with `src/cpp/convert/convert_lm.py` reserves slots for three visits and runs the requested number from the same file. An older two-visit GGUF can run once or twice. When switching to the jointly trained target, rebuild its GGUF and use the matching C++ worker. At startup it checks that the GGUF and the selected checkpoint use the same injection configuration. A jointly trained DSpark drafter declares its feature indices for each depth in `target_layer_ids_by_depth`. MLX and vLLM select those indices when opening the draft, using the same weight files for all depths. The patched GGUF converter records the same three index lists in the draft GGUF, and the C++ worker selects one at load. All three use target-only sampling when a matching draft is unavailable.
+
+The WSB192 joint-depth scores were measured on ROCm. On an MI350X, the serving worker and the WSB vLLM implementation loaded the same BF16 checkpoint (32127) and processed two prompts individually. All 48 greedy tokens and their log probabilities matched across depths 1, 2 and 3. The first prompt also produced identical prefill activations at all 24, 32 and 40 logical layers respectively.
+
+The MLX and C++ runtime checks used the installed release LM as a short-generation fixture with orthogonal injection enabled at each of the three depths. MLX covered plan, score and music stages at batch sizes one and two. The C++ check loaded one converted GGUF at all three depths. These smoke checks cover inference mechanics.
+
+On Apple Silicon the default LM and audio backends are MLX. To run the PyTorch audio stack on Metal, pass `--backend pytorch --audio-device mps --lm-backend mlx`, with an optional compatible `drafter/` in the models directory. Each worker can have its own Python environment. On Linux, PyTorch uses device `cuda` for either CUDA or ROCm.
+
+### Several songs at once
+
+Songs that ask for `concurrency` 2–4 (and the same sampling) run as one group. The vLLM worker reports `max_batch` 4, its `max_num_seqs`: each song of a group runs the stage protocol in its own thread and submits its requests to one AsyncLLM, whose event loop runs on a thread of its own, and vLLM's scheduler decodes whichever requests are in flight together, whatever their stage. Seeds, sampling parameters and the logits processors' settings (window penalty, ABC vocabulary limit) stay per request; a cancel aborts only its own request, and a low-VRAM pause holds the whole engine once for the group. `ACEMUSIC_SPLIT_VOCAB=1` keeps one song at a time, because its embedding follows the stage of the request admitted last.
+
+Measured on an AMD MI300X (ROCm, vLLM 0.34.0rc1, BF16 language model, no drafter, PyTorch audio on the same GPU) through the service, four 60 s songs with seeds 100–103: one after another (`concurrency` 1) they took 46.4 s and 44.4 s in two runs, each song finishing about 11 s after the previous one; at `concurrency` 4 they took 27.6 s and 25.7 s, all four finishing together, 1.7× the throughput. The first song then finishes later (about 26 s instead of 11 s), since the four share the GPU until the end. The same seed gives the same song at `concurrency` 1 in every run. In a group it does not, and two groups need not agree with each other: the per-request seed fixes the random draws, but the logits of a batch of four differ from those of one request in the last BF16 bits, and once a nearly tied token is drawn differently the songs part. Here two of the four plans matched the songs made alone and two parted after about 100 tokens; the scores and music tokens of every song differed.
 
 ## Portable Transformers baseline
 

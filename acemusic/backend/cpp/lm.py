@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from ...lm import contract
+from ...lm.loop_config import loop_depth, ortho_epsilon
 from ...lm.stages import LMStages, Paused, STOPS, serve
 from .. import DRAFT_MAX, DRAFT_MUSIC, DRAFT_TEXT, draft_length
 from .engine import LM_PROGRAM, Program, Tokenizer
@@ -34,15 +35,27 @@ class AceMusicFlashLoopLM(LMStages):
     # length of 0 decodes without the draft model, which is then not even loaded.
     draft = {"plan": DRAFT_TEXT, "abc": DRAFT_TEXT, "music": DRAFT_MUSIC}
 
-    def __init__(self, model, drafter=None, draft_text=DRAFT_TEXT, draft_music=DRAFT_MUSIC):
+    def __init__(self, model, drafter=None, draft_text=DRAFT_TEXT, draft_music=DRAFT_MUSIC, *, checkpoint=None):
         # Plan and the score are text stages; the music stage is the music-token range.
+        self.loop_depth = loop_depth()
         self.draft = {"plan": draft_text, "abc": draft_text, "music": draft_music}
         # Without proposals the program never reads the draft model, so it is not loaded either.
         drafting = drafter is not None and any(self.draft.values())
-        self.program = Program(
-            [LM_PROGRAM, "--model", model, "--context", CONTEXT, *(["--drafter", drafter] if drafting else [])]
-        )
-        self.weight_precision = " ".join(self.program.ready[2:])
+        command = [LM_PROGRAM, "--model", model, "--context", CONTEXT]
+        if drafting:
+            command.extend(["--drafter", drafter])
+        expected_epsilon = None
+        if checkpoint is not None:
+            expected_epsilon = ortho_epsilon(Path(checkpoint) / "loop")
+            command.extend(["--expect-ortho-eps", expected_epsilon or 0.0])
+        self.program = Program(command)
+        # Older packaged binaries ignore unknown options and cannot execute the new projection.
+        metadata_checked = self.program.ready[-1] == "loop-checked"
+        if expected_epsilon is not None and not metadata_checked:
+            self.program.close()
+            raise RuntimeError("Update the acemusic-cpp package to load this jointly trained Loop 1–3 checkpoint.")
+        precision = self.program.ready[2:-1] if metadata_checked else self.program.ready[2:]
+        self.weight_precision = " ".join(precision)
         self.tokenizer = Tokenizer(self.program)
         self.first, self.last = contract.validate_music_tokenizer(self.tokenizer)
         self.think_id = self.tokenizer.convert_tokens_to_ids("</think>")
@@ -141,7 +154,7 @@ def main():
     )
     args = parser.parse_args()
     serve(
-        lambda: AceMusicFlashLoopLM(args.model, args.drafter, args.draft_text, args.draft_music),
+        lambda: AceMusicFlashLoopLM(args.model, args.drafter, args.draft_text, args.draft_music, checkpoint=args.checkpoint),
         args.checkpoint,
         backend="cpp",
     )

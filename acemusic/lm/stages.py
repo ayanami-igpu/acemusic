@@ -221,6 +221,9 @@ class LMStages:
     sampling = SAMPLING_DEFAULTS
     # How many jobs a runtime can decode together (``run_group``); 1 runs them one at a time.
     max_batch = 1
+    # A runtime whose engine batches requests from several threads by itself (vLLM's AsyncLLM)
+    # sets this: a group's jobs then call ``sample`` directly instead of meeting in a RowGroup.
+    concurrent_rows = False
     rows = local()  # the RowGroup of the job running on this thread, if any
     # Between the coordinator's "pause" and "resume" messages (a window renders on the same GPU
     # in low-VRAM mode), a runtime that decodes one job at a time (``max_batch`` 1) holds its
@@ -263,11 +266,12 @@ class LMStages:
     def run_group(self, jobs, emit):
         """Run several jobs at once. Each goes through ``run`` exactly as alone, in its own
         thread, and its events carry ``job`` (its index). Their sampling is gathered and
-        decoded together on this thread, so every model call stays on one thread."""
+        decoded together on this thread, so every model call stays on one thread. With
+        ``concurrent_rows`` each job samples by itself and the runtime's engine batches them."""
         if len({json.dumps(job["options"].get("sampling") or SAMPLING_DEFAULTS, sort_keys=True) for job in jobs}) > 1:
             raise ValueError("Jobs decoded together need the same sampling")
         self.sampling = jobs[0]["options"].get("sampling") or SAMPLING_DEFAULTS
-        group, lock = RowGroup(len(jobs)), Lock()
+        group, lock = (None if self.concurrent_rows else RowGroup(len(jobs))), Lock()
 
         def tagged(index):
             def send(event, **values):
@@ -285,12 +289,13 @@ class LMStages:
                 traceback.print_exc()
                 send("error", message=str(error))
             finally:
-                group.finish()
+                if group is not None:
+                    group.finish()
 
         threads = [Thread(target=work, args=(index, job), daemon=True) for index, job in enumerate(jobs)]
         for thread in threads:
             thread.start()
-        while (batch := group.next_batch()) is not None:
+        while group is not None and (batch := group.next_batch()) is not None:
             try:
                 results = self.decode_rows(batch)
             except Exception as error:
@@ -610,7 +615,7 @@ def serve(load, checkpoint: Path, *, backend: str, apc: bool = False):
         apc=apc,
         backend=backend,
         weight_precision=model.weight_precision,
-        loop_depth=2,
+        loop_depth=getattr(model, "loop_depth", 2),
         max_batch=model.max_batch,
     )
     log.debug(

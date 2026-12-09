@@ -326,6 +326,8 @@ class Executor:
             # The LM exits during the audio stage. Its selected precision still applies.
             bits = self.args.bits or 4
             precision = "BF16" if bits == 16 else f"{bits}-bit"
+        if ready.get("loop_depth") is not None:
+            self.info["loop_depth"] = ready["loop_depth"]
         self.info.update(
             flash_precision=precision,
             lm_backend=ready.get("backend"),
@@ -340,6 +342,15 @@ class Executor:
 
     def normalize(self, values):
         normalized = validate_options({**values, "fixed_window": self.args.fixed_window})
+        # Custom workers can supply the depth they actually loaded in the ready message.
+        depth = self.info.get("loop_depth")
+        if depth is None and not self.args.commands:
+            from .lm.loop_config import loop_depth
+
+            depth = loop_depth()
+        revision = {"precision": self.info.get("flash_precision")}
+        if depth is not None:
+            normalized["loop_depth"] = revision["loop_depth"] = depth
         if self.info.get("flash_precision"):
             normalized["flash_precision"] = self.info["flash_precision"]
         # This mirrors Pipeline.run_group's compatibility contract in one model-owned place.
@@ -355,7 +366,7 @@ class Executor:
             options=normalized,
             batch_count=int(values.get("batch") or 1),
             schema=1,
-            model_revision={"precision": self.info.get("flash_precision")},
+            model_revision=revision,
             group_key=hashlib.sha256(compatible.encode()).hexdigest(),
             capacity=min(normalized["concurrency"], self.info["max_batch"]),
         )
