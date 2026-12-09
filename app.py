@@ -24,6 +24,7 @@ the language model then follows in place of writing its own, as ``acemusic run -
 does. Its weights are CC BY-NC 4.0.
 """
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -1133,9 +1134,70 @@ def landing_page():
     return (HERE / "studio.html").read_text(encoding="utf-8")
 
 
+@server.get("/studio", response_class=HTMLResponse)
+def studio_page():
+    config = {
+        "languages": LANGUAGES,
+        "tags": TAGS,
+        "defaults": {
+            "caption": first[0],
+            "lyrics": first[1],
+            "seconds": DEFAULT_SECONDS,
+            "longest": LONGEST,
+        },
+    }
+    html = (HERE / "studio_pro.html").read_text(encoding="utf-8")
+    return html.replace("__ACE_CONFIG__", json.dumps(config))
+
+
+@server.get("/studio/example")
+def studio_example(language: str = "any"):
+    caption_value, lyrics_value = example(language)
+    return {"caption": caption_value, "lyrics": lyrics_value}
+
+
 @server.get("/workflow", response_class=HTMLResponse)
 def workflow_page():
     return (HERE / "workflow.html").read_text(encoding="utf-8")
+
+
+@server.api(name="studio_stream", concurrency_limit=1)
+def api_studio_stream(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS,
+                      seed: float = -1, score: bool = False, cover: str = ""):
+    """Stream JSON-safe stereo PCM and session events to the custom Studio."""
+    cover_path = _uploaded_cover(cover)
+    if cover and not cover_path:
+        raise gr.Error("Upload the reference audio through Gradio first.")
+    song = None
+    for chunk, status_text, plan_text, abc_text, _file, next_song in compose(
+        caption, lyrics, seconds, seed, score, cover_path
+    ):
+        if next_song:
+            song = next_song
+        payload = {
+            "status": status_text,
+            "plan": plan_text,
+            "abc": abc_text,
+            "done": False,
+        }
+        if chunk is not None:
+            sample_rate, samples = chunk
+            pcm = np.ascontiguousarray(samples, dtype=np.int16)
+            payload.update(
+                sample_rate=int(sample_rate),
+                frames=int(len(pcm)),
+                pcm_b64=base64.b64encode(pcm.tobytes()).decode("ascii"),
+            )
+        yield payload
+    if not song:
+        raise gr.Error("The song ended without an audio master.")
+    paths, status_text = master(song)
+    yield {
+        "status": status_text,
+        "done": True,
+        "mp3_url": _file_url(paths[0]),
+        "flac_url": _file_url(paths[1]),
+    }
 
 
 @server.api(name="compose", concurrency_limit=1)
@@ -1170,16 +1232,7 @@ try:
 except Exception:
     pass
 
-server = gr.mount_gradio_app(
-    server,
-    demo,
-    path="/studio",
-    theme=THEME,
-    css=CSS,
-    js=LOOK,
-    head=HEAD,
-    ssr_mode=False,
-)
+# /studio is a bespoke Gradio Server page; no Gradio components are mounted there.
 
 workflow_demo = gr.Workflow(
     graph=str(HERE / "workflow.json"),
