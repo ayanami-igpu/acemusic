@@ -1169,6 +1169,7 @@ def landing_page(view: str = ""):
 
 
 @server.get("/studio", response_class=HTMLResponse)
+@server.get("/studio/", response_class=HTMLResponse)
 def studio_page():
     config = {
         "languages": LANGUAGES,
@@ -1329,7 +1330,7 @@ WORKFLOW_HEAD = """
 (() => {
   const query = new URLSearchParams(location.search);
   if (!query.has('ui')) { query.set('ui', 'canvas'); location.replace(location.pathname + '?' + query); return; }
-  const tabs = '<div class="ace-wf-tabs"><a href="/">Home</a><a href="/studio/">Studio</a><a class="active">Workflow</a></div>';
+  const tabs = '<div class="ace-wf-tabs"><a href="/">Home</a><a href="/studio">Studio</a><a class="active">Workflow</a></div>';
   new MutationObserver(() => {
     const title = document.querySelector('.toolbar-left .name-text');
     const host = title && (title.closest('.name-btn') || title);
