@@ -59,6 +59,7 @@ from acemusic.host.logging_setup import configure, get_logger  # noqa: E402
 from acemusic.options import validate_options  # noqa: E402
 from acemusic.session import Session  # noqa: E402
 from acemusic.timeline import SAMPLE_RATE  # noqa: E402
+from zerogpu_quota import configure_zerogpu_quota  # noqa: E402
 
 configure("space")
 log = get_logger("space")
@@ -1161,6 +1162,7 @@ demo.queue(max_size=20)
 # Gradio Server exposes the custom page and a final-output API; the mounted Blocks
 # app retains its native queue for progressive PCM playback and cancellation.
 server = gr.Server(title="ACE Music V1 Flash")
+configure_zerogpu_quota(server, os.getenv("SPACE_HOST", ""), os.getenv("OAUTH_CLIENT_ID"))
 
 
 @server.get("/", response_class=HTMLResponse)
