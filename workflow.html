@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACE Music V1 Flash — Workflow</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:dark }
+  html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#08090b; color:#dce2ec; font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+  a { color:inherit; text-decoration:none }
+  .shell { height:100%; display:flex; flex-direction:column }
+  .topbar { flex:0 0 55px; display:flex; align-items:center; gap:18px; padding:0 22px; background:#0d0f12; border-bottom:1px solid #252a32 }
+  .brand { display:flex; align-items:center; gap:9px; font-size:15px; font-weight:650; letter-spacing:-.035em }
+  .brand small { color:#8da6ff; border:1px solid #30416b; border-radius:5px; padding:2px 7px; font-size:8px; font-weight:500; letter-spacing:.06em }
+  nav { display:flex; align-items:center; gap:5px; margin-left:auto }
+  nav a { padding:7px 12px; color:#798598; border-radius:5px; font-size:11px }
+  nav a:hover { color:#fff; background:#171b21 }
+  nav a.active { color:#fff; background:#1a202a }
+  .site-link { margin-left:8px; padding:7px 11px; color:#a4afbf; border:1px solid #2a3039; border-radius:6px; font-size:10px }
+  .workspace-bar { flex:0 0 62px; display:flex; align-items:center; gap:16px; padding:0 23px; background:#101216; border-bottom:1px solid #252a32 }
+  .workspace-title { min-width:0 }
+  .workspace-title span { display:block; margin-bottom:4px; color:#5e6b80; font-size:7px; letter-spacing:.16em }
+  .workspace-title strong { display:block; color:#dbe3ef; font-size:13px; font-weight:550 }
+  .workflow-state { display:flex; align-items:center; gap:7px; margin-left:auto; color:#7e8da5; font-size:8px; letter-spacing:.1em }
+  .workflow-state i { width:5px; height:5px; border-radius:50%; background:#6f96ed; box-shadow:0 0 8px rgba(111,150,237,.5) }
+  .studio-link { padding:8px 12px; color:#b9c9e8; background:#172137; border:1px solid #2a416d; border-radius:6px; font-size:10px; white-space:nowrap }
+  .studio-link:hover { background:#203050 }
+  iframe { flex:1; width:100%; min-height:0; border:0; background:#08090b }
+  @media (max-width:640px) {
+    .topbar { padding:0 13px; gap:10px }
+    .brand small,.site-link,.workflow-state { display:none }
+    nav { gap:0 }
+    nav a { padding:7px 8px; font-size:9px }
+    .workspace-bar { padding:0 14px }
+    .workspace-title span { display:none }
+    .workspace-title strong { font-size:11px }
+    .studio-link { padding:7px 9px; font-size:9px }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <a class="brand" href="/"><span>ACE Music</span><small>V1 FLASH</small></a>
+    <nav aria-label="Studio navigation"><a href="/">Home</a><a href="/studio/">Studio</a><a class="active" href="/workflow/">Workflow</a></nav>
+    <a class="site-link" href="https://acemusic.ai/" target="_blank" rel="noopener">acemusic.ai ↗</a>
+  </header>
+  <div class="workspace-bar">
+    <div class="workspace-title"><span>VISUAL COMPOSITION</span><strong>ACE Music Workflow</strong></div>
+    <div class="workflow-state"><i></i> SHARED GENERATION CORE</div>
+    <a class="studio-link" href="/studio/">Open Streaming Studio →</a>
+  </div>
+  <iframe src="/workflow/canvas/?ui=canvas" title="ACE Music visual workflow canvas" allow="autoplay; clipboard-write"></iframe>
+</div>
+</body>
+</html>
