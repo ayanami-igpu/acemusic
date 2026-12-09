@@ -103,7 +103,7 @@
 <body>
 <header class="topbar">
   <a class="brand" href="/"><span>ACE Music</span><small>V1 FLASH</small></a>
-  <nav class="view-switch" aria-label="Switch application view"><a class="active" href="/">Home</a><a href="/?view=studio">Studio</a><a href="/?view=workflow">Workflow</a></nav>
+  <nav class="view-switch" aria-label="Switch application view"><a class="active" href="/">Home</a><a href="/studio/">Studio</a><a href="/workflow/">Workflow</a></nav>
   <div class="actions"><a class="build-own" href="https://hf.co/chat?mode=ml-intern&prompt=Build%20a%20professional%20AI%20music%20studio%20like%20ACE%20Music%20V1%20Flash%20on%20ZeroGPU" title="Build your own app like this with ML Intern">Build your own app ↗</a><a class="ml-badge" href="https://hf.co/chat?mode=ml-intern" title="Built with ML Intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-sm.svg" alt="Built with ML Intern"></a></div>
 </header>
 <main class="hero">
@@ -207,9 +207,9 @@ $("create").onclick = async () => {
   if (!caption) { status("Describe the song you want to create.", true); $("prompt").focus(); return; }
   state.busy = true; $("create").disabled = true; $("create").textContent = "Preparing…"; status("");
   try {
-    const params = new URLSearchParams({view:"studio", caption, lyrics:$("lyrics").value, seconds:$("seconds").value});
+    const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value});
     if (state.file) { status("Uploading your reference…"); params.set("cover", await uploadReference(state.file)); }
-    status("Opening Studio — review your settings and click Generate Song to start."); window.location.assign(`/?${params.toString()}`);
+    status("Opening Studio — review your settings and click Generate Song to start."); window.location.assign(`/studio/?${params.toString()}`);
   } catch (error) {
     status(error?.message || String(error), true); state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
   }
