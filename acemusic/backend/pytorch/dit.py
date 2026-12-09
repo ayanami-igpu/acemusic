@@ -84,23 +84,6 @@ class AceMusicFlashDiT:
             state = {
                 key.removeprefix(prefix): place(tensors.pop(key)) for key in tuple(tensors) if key.startswith(prefix)
             }
-            # The current checkpoint includes refiner tensors that this published
-            # runtime does not implement. Ignore only these known keys and retain
-            # strict state-dict validation for every other model weight.
-            refiners = [
-                key
-                for key in state
-                if key.rsplit(".", 1)[-1] in {"refiner_key", "refiner_scale", "refiner_value"}
-            ]
-            if refiners:
-                log.warning(
-                    "Ignoring {} unsupported refiner tensors from {}; "
-                    "the release runtime has no refiner forward pass",
-                    len(refiners),
-                    prefix,
-                )
-                for key in refiners:
-                    state.pop(key)
             return Tower(
                 spec,
                 state,

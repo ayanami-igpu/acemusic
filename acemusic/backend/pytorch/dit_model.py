@@ -222,7 +222,7 @@ class FlowText2Music(nn.Module):
             prompt_h, lyric_h, vocal, time_h, audio_h, prompt_lens, lyric_lens, audio_lens
         )
         positions = self.transformer.positions(packed.shape[1], packed.dtype)
-        hidden = self.transformer(packed, positions, reverse=pos_ids[0].flip(0))
+        hidden = self.transformer(packed, positions, reverse=pos_ids[0].flip(0), audio_start=packed.shape[1] - length)
         audio_out = extract_audio_segments_flat(
             hidden, prompt_lens, lyric_lens, audio_lens, num_pt_tokens=1, num_vocal_tokens=1
         )
