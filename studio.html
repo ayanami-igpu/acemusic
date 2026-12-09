@@ -162,9 +162,9 @@ $("create").onclick = async () => {
   if (!caption) { status("Describe the song you want to create.", true); $("prompt").focus(); return; }
   state.busy = true; $("create").disabled = true; $("create").textContent = "Preparing…"; status("");
   try {
-    const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value, autorun:"1"});
+    const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value});
     if (state.file) { status("Uploading your reference…"); params.set("cover", await uploadReference(state.file)); }
-    status("Opening the live Studio…"); window.location.assign(`/studio/?${params.toString()}`);
+    status("Opening Studio — review your settings and click Generate Song to start."); window.location.assign(`/studio/?${params.toString()}`);
   } catch (error) {
     status(error?.message || String(error), true); state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
   }
