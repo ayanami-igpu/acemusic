@@ -536,16 +536,85 @@ gradio-app, .gradio-container { background:#050506 !important }
 .ace-cbox { background:rgba(0,0,0,.5) !important; border-color:rgba(255,255,255,.11) !important }
 #ace-compose { background:linear-gradient(100deg,#2454ff,#3478ff) !important; box-shadow:0 8px 28px rgba(36,84,255,.28) !important }
 
+/* Production workspace: neutral hardware surfaces, precise controls and arrangement lanes. */
+:root { color-scheme:dark }
+gradio-app, .gradio-container { background:#08090b !important }
+.gradio-container { max-width:1460px !important; padding:12px 22px 30px !important; color:#d9dee8 }
+#ace-topbar .bar { min-height:54px; margin:0; padding:0 2px; border-bottom:1px solid #22262d }
+#ace-topbar .logo { font-size:16px; letter-spacing:-.035em }
+#ace-topbar .model { border-radius:5px; padding:2px 7px; font-size:9px; text-transform:uppercase }
+#ace-topbar nav a { border-radius:5px !important; font-size:11px !important }
+#ace-topbar .site-link { border-radius:6px; font-size:10px !important; padding:7px 11px !important }
+.session-strip { min-height:68px; display:flex; align-items:center; gap:24px; margin:14px 0 16px; padding:12px 16px; background:#101216; border:1px solid #252a32; border-radius:10px; box-shadow:0 10px 35px rgba(0,0,0,.22) }
+.session-name { display:flex; align-items:center; gap:11px; min-width:250px }
+.session-icon { width:32px; height:32px; display:grid; place-items:center; color:#7da2ff; background:#192238; border:1px solid #2c3e69; border-radius:7px; font-size:12px }
+.session-name strong { display:block; color:#edf1f7; font-size:12px; font-weight:550 !important; letter-spacing:-.01em }
+.session-name small { display:block; margin-top:4px; color:#687386; font-size:8px; letter-spacing:.15em }
+.session-format { display:flex; align-items:center; gap:0; margin-left:auto }
+.session-format span { padding:0 15px; border-right:1px solid #2b3038; color:#8d98aa; font-size:10px; font-variant-numeric:tabular-nums }
+.session-format span:last-child { border-right:0 }
+.session-state { display:flex; align-items:center; gap:7px; padding:7px 10px; color:#79bfa7; background:#111c19; border:1px solid #203a31; border-radius:5px; font-size:8px; letter-spacing:.1em; white-space:nowrap }
+.session-state i { width:5px; height:5px; border-radius:50%; background:#62d0a5; box-shadow:0 0 8px rgba(98,208,165,.65) }
+.ace-pane { background:#101216 !important; border:1px solid #252a32 !important; border-radius:11px !important; padding:18px !important; box-shadow:0 12px 34px rgba(0,0,0,.2) !important; backdrop-filter:none !important }
+.ace-inspector { align-self:start }
+.ace-workspace { background:#0e1013 !important }
+.panel-heading, .workspace-head { margin:0 1px 9px; padding:0 0 13px; border-bottom:1px solid #252a32 }
+.panel-heading > span, .workspace-head > div > span { display:block; color:#647187; font-size:8px; letter-spacing:.18em; margin-bottom:5px }
+.panel-heading h2, .workspace-head h2 { margin:0; color:#e8ecf4; font-size:14px; line-height:1.2; font-weight:550 !important; letter-spacing:-.02em }
+.workspace-head { display:flex; justify-content:space-between; align-items:center }
+.workspace-badge { color:#8293b1; background:#151a23; border:1px solid #293244; border-radius:4px; padding:6px 8px; font-size:8px; letter-spacing:.1em; white-space:nowrap }
+.ace-cbox { background:#0b0d10 !important; border:1px solid #272c34 !important; border-radius:7px !important; padding:12px 13px 10px !important }
+.ace-cbox label > span, .ace-cbox [data-testid="block-info"], .ace-cbox .label-wrap span, .ace-song label > span, .ace-song [data-testid="block-info"] { color:#929cad !important; font-size:9px !important; font-weight:500 !important; letter-spacing:.055em; text-transform:uppercase }
+.ace-cbox textarea, .ace-cbox input { color:#d8dee8 !important; font-size:11px !important; line-height:1.65 !important }
+#ace-caption textarea { height:86px !important }
+#ace-lyrics textarea { height:210px !important }
+#ace-cover .upload-container .wrap, #ace-cover button.center { min-height:96px !important; height:96px !important }
+#ace-cover .upload-container { padding-top:12px }
+#ace-chips { gap:5px !important; padding:1px 0 3px }
+.ace-chip { height:26px !important; padding:0 8px !important; border-radius:4px !important; border-color:#2b313a !important; background:#14171c !important; color:#8f99a9 !important; font-size:9px !important }
+.ace-chip:hover { color:#e4e9f2 !important; border-color:#465165 !important; background:#1a1f27 !important }
+#ace-surprise { color:#aebfe7 !important; background:#171e2b !important; border-color:#293b5c !important }
+#ace-language { min-width:76px !important; max-width:92px }
+#ace-language .wrap, #ace-language input { border-radius:4px !important; height:26px !important; min-height:26px !important; font-size:9px !important }
+.ace-advanced { background:#0c0e11 !important; border:1px solid #272c34 !important; border-radius:7px !important; padding:4px 12px !important }
+.ace-advanced > button, .ace-advanced .label-wrap { color:#9ca6b7 !important; font-size:10px !important }
+.ace-advanced input[type=number] { background:#14171c !important; border:1px solid #2a3039 !important; border-radius:5px !important }
+#ace-compose { height:42px !important; min-height:42px !important; border-radius:6px !important; background:#315fda !important; color:#fff !important; font-size:11px !important; font-weight:550 !important; letter-spacing:.02em; box-shadow:0 7px 20px rgba(34,79,194,.2) !important }
+#ace-compose:hover { background:#3d6cec !important }
+.timeline-ruler { height:31px; display:grid; grid-template-columns:repeat(6,1fr); align-items:end; padding:0 8px 6px; color:#566174; background:repeating-linear-gradient(90deg,#282e37 0 1px,transparent 1px calc(100% / 24)); border:1px solid #242a32; border-bottom:0; border-radius:5px 5px 0 0; font-size:8px; font-variant-numeric:tabular-nums }
+.timeline-ruler span:last-child { text-align:right }
+.timeline-ruler span:not(:first-child):not(:last-child) { text-align:center }
+.track-heading { min-height:39px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 11px; background:#12161c; border:1px solid #242a32; border-radius:0 0 5px 5px; margin-bottom:10px }
+.track-heading > div { display:flex; align-items:center; gap:8px }
+.track-heading i { width:4px; height:18px; background:#557fe9; border-radius:2px }
+.track-heading strong { color:#b9c4d5; font-size:10px; font-weight:500 !important }
+.track-heading > span { color:#5f6c80; font-size:8px; letter-spacing:.05em }
+#ace-status, .ace-song #ace-status { min-height:18px; padding:0 2px !important; color:#738097 }
+#ace-status .prose { color:#738097; font-size:10px; font-variant-numeric:tabular-nums }
+#ace-player { background:#0a0c0f !important; border-color:#29313d !important }
+#ace-player audio { width:100%; height:38px; filter:invert(1) hue-rotate(180deg) brightness(.72) contrast(1.35); opacity:.9 }
+#ace-plan textarea, #ace-plan input { color:#9fb9db !important; font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace !important; font-size:10px !important; letter-spacing:.01em }
+#ace-exports { border-color:#29313d !important }
+#ace-exports .file-preview, #ace-exports table { font-size:10px !important }
+.ace-workspace .ace-advanced { margin-top:2px }
+.ace-workspace .ace-advanced code, .ace-workspace .ace-advanced textarea { font-size:10px !important }
+#ace-fine-print .prose { color:#525e70; font-size:9px; line-height:1.55 }
+#ace-fine-print a { color:#7486a6 }
+
 @media (max-width: 760px) {
-  .gradio-container { padding:10px !important }
+  .gradio-container { padding:8px !important }
   #ace-topbar .tagline, #ace-topbar .model, #ace-topbar .long, #ace-topbar .site-link { display:none }
   #ace-topbar nav { margin-right:0; gap:0 }
   #ace-topbar nav a { padding:7px 9px !important }
-  #ace-topbar .logo { font-size:16px }
-  .studio-intro { padding:46px 18px 42px }
-  .studio-intro h1 { font-size:29px }
-  #ace-topbar a { padding:7px 12px; font-size:11px }
-  .ace-pane { border-radius:24px !important; padding:20px 14px 14px !important }
+  #ace-topbar .logo { font-size:15px }
+  #ace-topbar a { padding:7px 10px; font-size:10px }
+  .session-strip { gap:10px; padding:10px; min-height:58px }
+  .session-name { min-width:0 }
+  .session-name small, .session-format, .workspace-badge { display:none }
+  .session-state { margin-left:auto; font-size:7px; padding:6px }
+  .ace-pane { border-radius:9px !important; padding:13px !important }
+  .timeline-ruler span:nth-child(2), .timeline-ruler span:nth-child(4) { visibility:hidden }
+  .track-heading > span { display:none }
 }
 """
 
@@ -703,39 +772,24 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
         '<nav><a href="/">Home</a><a class="active" href="/studio/">Studio</a>'
         '<a href="/workflow/?ui=canvas">Workflow</a></nav>'
         '<a class="site-link" href="https://acemusic.ai/" target="_blank" rel="noopener">acemusic.ai ↗</a></div>'
-        '<div class="studio-intro"><span>AI SONG GENERATOR</span>'
-        '<h1>Turn your ideas and melodies into songs.</h1>'
-        '<p>Describe your track, add lyrics or a reference, and listen while the song is created.</p></div>',
+        '<div class="session-strip"><div class="session-name"><span class="session-icon">◆</span>'
+        '<div><strong>Untitled Song Session</strong><small>GENERATIVE AUDIO WORKSTATION</small></div></div>'
+        '<div class="session-format"><span>48 kHz</span><span>Stereo</span><span>MP3 + FLAC</span></div>'
+        '<div class="session-state"><i></i> ENGINE READY</div></div>',
         elem_id="ace-topbar",
         padding=False,
     )
     with gr.Row(equal_height=False):
-        with gr.Column(scale=5, min_width=320, elem_classes="ace-pane"):
-            gr.Markdown("## Create", elem_classes="ace-pane-title")
-            cover = gr.Audio(
-                label="Audio · cover a song (optional)",
-                sources=["upload"],
-                type="filepath",
-                elem_id="ace-cover",
-                elem_classes="ace-cbox",
-            )
-            lyrics = gr.Textbox(
-                label="Lyrics",
-                value=first[1],
-                lines=12,
-                max_lines=12,
-                elem_id="ace-lyrics",
-                elem_classes="ace-cbox",
-                placeholder="Type in your lyrics here, or leave it empty for an instrumental",
-            )
+        with gr.Column(scale=4, min_width=300, elem_classes=["ace-pane", "ace-inspector"]):
+            gr.HTML('<div class="panel-heading"><span>TRACK DESIGN</span><h2>Creation Inspector</h2></div>')
             caption = gr.Textbox(
-                label="Style",
+                label="Style Prompt",
                 value=first[0],
                 lines=4,
                 max_lines=4,
                 elem_id="ace-caption",
                 elem_classes="ace-cbox",
-                placeholder="dream pop, dreamy, synth pads, breathy vocals, reverb-heavy",
+                placeholder="Describe the genre, instruments, mood and vocal character…",
             )
             with gr.Row(elem_id="ace-chips"):
                 shuffle = gr.Button("Surprise me", size="sm", elem_id="ace-surprise", elem_classes="ace-chip")
@@ -748,25 +802,60 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
                     elem_id="ace-language",
                 )
                 tags = [gr.Button(tag, size="sm", elem_classes="ace-chip") for tag in TAGS]
-            with gr.Accordion("Advanced", open=False, elem_classes="ace-advanced"):
-                seconds = gr.Slider(30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Length (seconds)")
-                seed = gr.Number(value=-1, precision=0, label="Seed (−1: random)")
-                score = gr.Checkbox(value=False, label="Write a score (ABC) first: slower")
-            go = gr.Button("Generate", variant="primary", elem_id="ace-compose")
-        with gr.Column(scale=7, min_width=320, elem_classes=["ace-pane", "ace-song"]):
-            gr.Markdown("## Your song", elem_classes="ace-pane-title")
-            status = gr.Markdown(elem_id="ace-status")
-            player = gr.Audio(label="Listening", streaming=True, autoplay=True, interactive=False, elem_classes="ace-cbox")
-            plan = gr.Textbox(label="Plan", interactive=False, elem_id="ace-plan", elem_classes="ace-cbox")
-            file = gr.File(
-                label="Download (MP3, FLAC)", file_count="multiple", interactive=False, height=96, elem_classes="ace-cbox"
+            lyrics = gr.Textbox(
+                label="Lyrics / Song Text",
+                value=first[1],
+                lines=12,
+                max_lines=12,
+                elem_id="ace-lyrics",
+                elem_classes="ace-cbox",
+                placeholder="Write lyrics here, or leave empty for an instrumental",
             )
-            with gr.Accordion("Score (ABC)", open=False, elem_classes="ace-advanced"):
+            cover = gr.Audio(
+                label="Reference Audio · melody and chords (optional)",
+                sources=["upload"],
+                type="filepath",
+                elem_id="ace-cover",
+                elem_classes="ace-cbox",
+            )
+            with gr.Accordion("Session Parameters", open=False, elem_classes="ace-advanced"):
+                seconds = gr.Slider(30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Arrangement Length (seconds)")
+                seed = gr.Number(value=-1, precision=0, label="Generation Seed (−1: random)")
+                score = gr.Checkbox(value=False, label="Compose an ABC score before audio")
+            go = gr.Button("Generate Song", variant="primary", elem_id="ace-compose")
+        with gr.Column(scale=8, min_width=360, elem_classes=["ace-pane", "ace-song", "ace-workspace"]):
+            gr.HTML(
+                '<div class="workspace-head"><div><span>ARRANGEMENT</span><h2>Generated Track</h2></div>'
+                '<div class="workspace-badge">LIVE STREAMING SESSION</div></div>'
+                '<div class="timeline-ruler"><span>00:00</span><span>00:30</span><span>01:00</span>'
+                '<span>01:30</span><span>02:00</span><span>04:00</span></div>'
+                '<div class="track-heading"><div><i></i><strong>ACE Music · Stereo Master</strong></div>'
+                '<span>48 kHz / 24-bit export</span></div>'
+            )
+            status = gr.Markdown(elem_id="ace-status")
+            player = gr.Audio(
+                label="Transport · Generated Audio",
+                streaming=True,
+                autoplay=True,
+                interactive=False,
+                elem_id="ace-player",
+                elem_classes="ace-cbox",
+            )
+            plan = gr.Textbox(label="Song Analysis · tempo, key and structure", interactive=False, elem_id="ace-plan", elem_classes="ace-cbox")
+            file = gr.File(
+                label="Master Exports · MP3 + FLAC",
+                file_count="multiple",
+                interactive=False,
+                height=96,
+                elem_id="ace-exports",
+                elem_classes="ace-cbox",
+            )
+            with gr.Accordion("Score Editor · ABC notation", open=False, elem_classes="ace-advanced"):
                 abc = gr.Code(show_label=False, language=None, interactive=False, lines=12, max_lines=12)
             gr.Markdown(
-                "A cover keeps the melody and chords of the song you upload; "
-                "[SheetSage2](https://huggingface.co/m-a-p/SheetSage2) transcribes it, and its weights are "
-                "CC BY-NC 4.0, so covers are for non-commercial use.",
+                "Reference audio preserves the uploaded song's melody and chords. "
+                "[SheetSage2](https://huggingface.co/m-a-p/SheetSage2) performs transcription; "
+                "its CC BY-NC 4.0 weights limit covers to non-commercial use.",
                 elem_id="ace-fine-print",
             )
     shuffle.click(example, language, [caption, lyrics])
