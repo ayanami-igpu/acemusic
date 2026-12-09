@@ -23,6 +23,13 @@ tags:
 
 Write a description of the music and, if you like, the lyrics. The model plans the song, can write a musical score (ABC), then writes the music; you hear it while the rest is still being made, and download the whole song as MP3 or FLAC at the end.
 
+## Studio + Workflow
+
+- **`/` — Landing:** an ACE Music-inspired spectral hero and glass composer. Add a description, lyrics, or an uploaded/recorded reference, then continue into the live Studio.
+- **`/studio` — Streaming Studio:** the native Gradio queue streams PCM audio while generation continues, with advanced settings, cancellation, plan/score views, and MP3/FLAC downloads.
+- **`/workflow` — Workflow canvas:** a starter description + lyrics → ACE Music → song graph using the reusable `ace_music_compose` operator. Workflow returns the finished MP3.
+- **API:** the Gradio Server also exposes `compose` for final MP3/FLAC output. All interfaces consume the same `compose` generator and `master` post-processing path.
+
 **Covers**: upload a song and the new one keeps its melody and chords. [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) transcribes the song into a score, the model plans the cover from your description and follows that score, and the cover is as long as the original (up to 240 s). SheetSage2's weights are CC BY-NC 4.0: covers are for non-commercial use.
 
 This Space runs on ZeroGPU. The language model runs on the captured-graph PyTorch runtime at 4 bits, and the DiT and the audio decoder in PyTorch, all in the Space's process. SheetSage2 needs Transformers 4.45, so it runs in a small environment of its own (created at start-up) through the service's own runner, `acemusic/cover/sheetsage2_runner.py`. The service and the desktop app run the same models; see the [repository](https://github.com/ACE-Music/ACE-Music-V1-Flash) for local installs, vLLM and the full web page.
@@ -44,11 +51,13 @@ This Space runs on ZeroGPU. The language model runs on the captured-graph PyTorc
 acemusic.ai's demo page embeds this one, as an iframe or a Gradio web component:
 
 ```html
-<iframe src="https://sayoyo-flash-demo.hf.space/" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
+<iframe src="https://akhaliq-flash-demo.hf.space/" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
 ```
 
 Embedded by a page of `ACEMUSIC_EMBED_HOSTS`, it leaves out its header with the link to acemusic.ai, Gradio's footer and, in a frame, the badge Hugging Face adds to a Space opened at its own address. It tells from the frame's parent (`location.ancestorOrigins`, or the referrer in a browser without it) or, as a web component, from the page it runs in. Embedded by any other site, and on huggingface.co, it shows all of them. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
 
 ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
 
-The files of this Space are built from the repository by `python src/tools/build_space.py`; edit them there, not here.
+The custom Server/Studio/Workflow integration lives in `app.py`, `studio.html`, and `workflow.json`. The underlying `acemusic/` runtime is from the official Flash implementation.
+
+Compatibility note: the published runtime has no forward pass for 18 `refiner_*` tensors in the current DiT checkpoint. `acemusic/backend/pytorch/dit.py` ignores exactly those known keys with a warning and retains strict loading for every other tensor.
