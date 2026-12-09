@@ -1152,7 +1152,9 @@ server = gr.Server(title="ACE Music V1 Flash")
 
 
 @server.get("/", response_class=HTMLResponse)
-def landing_page():
+def landing_page(view: str = ""):
+    if view == "studio":
+        return studio_page()
     return (HERE / "studio.html").read_text(encoding="utf-8")
 
 
@@ -1194,11 +1196,6 @@ def cancel_studio_run(run_id: str):
     with RUN_LOCK:
         active = run_id in ACTIVE_RUNS
     return {"stopped": not active}
-
-
-@server.get("/workflow", response_class=HTMLResponse)
-def workflow_page():
-    return (HERE / "workflow.html").read_text(encoding="utf-8")
 
 
 @server.api(name="studio_stream", concurrency_limit=1)
@@ -1309,7 +1306,7 @@ def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, requ
 
 
 gradio_utils.get_function_with_locals = _workflow_function_with_locals
-server = gr.mount_gradio_app(server, workflow_demo, path="/workflow/canvas", ssr_mode=False)
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", ssr_mode=False)
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
