@@ -1,4 +1,9 @@
-"""ACE Music V1 Flash on a Hugging Face Space.
+"""ACE Music V1 Flash — Gradio Server, streaming Studio and Workflow canvas.
+
+Routes:
+  /         custom landing page (studio.html), with prompt/reference handoff
+  /studio   streaming Gradio Blocks composer
+  /workflow reusable ACE Music Workflow operator
 
 A song streams while it is made: the language model writes a plan, an optional musical score
 and the music tokens; the DiT and the audio decoder render each window as its tokens arrive.
@@ -35,7 +40,14 @@ except ImportError:
     spaces = None
 
 import gradio as gr
+from gradio import utils as gradio_utils
+from gradio.utils import get_upload_folder
+from gradio_client import utils as client_utils
+from fastapi import Request
+from fastapi.responses import HTMLResponse
+from functools import wraps
 import numpy as np
+import uvicorn
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -391,6 +403,46 @@ def master(song):
     return paths, f"Done: {len(audio) / SAMPLE_RATE:.0f} s, seed {seed}"
 
 
+def _file_url(path: str) -> str:
+    return f"/gradio_api/file={client_utils.encode_file_path(path)}"
+
+
+def _as_media(path: str) -> dict:
+    return {"path": path, "url": _file_url(path), "is_file": True}
+
+
+def _uploaded_cover(value):
+    """Allow only files uploaded through Gradio, never arbitrary server paths."""
+    if not value:
+        return None
+    requested = os.path.realpath(value)
+    uploads = os.path.realpath(get_upload_folder())
+    if os.path.commonpath([requested, uploads]) != uploads:
+        log.warning("Rejected a reference-audio path outside Gradio's upload folder")
+        return None
+    return requested
+
+
+def _finish_song(caption, lyrics="", seconds=DEFAULT_SECONDS, seed=-1, score=False, cover=None):
+    """Consume the shared streaming generator, then master downloads outside the GPU call."""
+    song = None
+    for _chunk, _status, _plan, _abc, _file, next_song in compose(
+        caption, lyrics, seconds, seed, score, cover or None
+    ):
+        if next_song:
+            song = next_song
+    if not song:
+        raise gr.Error("The song ended without an audio master.")
+    return master(song)
+
+
+def ace_music_compose(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS,
+                      seed: float = -1, score: bool = False) -> dict:
+    """Generate a complete song for the Workflow canvas and return its MP3."""
+    paths, _status = _finish_song(caption, lyrics, seconds, seed, score)
+    return _as_media(paths[0])
+
+
 def example(language):
     """A random description and lyrics from the examples, in a language or any."""
     pool = [item for item in EXAMPLES if language in ("any", item["language"])] or EXAMPLES
@@ -464,10 +516,34 @@ gradio-app, .gradio-container { background:#000 !important }
 #ace-fine-print .prose { font-size:11px; color:rgba(255,255,255,.35) }
 #ace-fine-print a { color:rgba(255,255,255,.55) }
 
+/* Landing-inspired Studio shell: spectral glow, glass panes and simple view tabs. */
+gradio-app, .gradio-container { background:#050506 !important }
+.gradio-container { max-width:1320px !important }
+#ace-topbar .bar { min-height:58px; border-bottom:1px solid rgba(255,255,255,.09); padding:0 4px; margin-bottom:18px }
+#ace-topbar .brand { background:none !important; padding:0 !important; border-radius:0 !important }
+#ace-topbar .brand:hover { background:none !important }
+#ace-topbar nav { display:flex; align-items:center; gap:6px; margin-left:auto; margin-right:18px }
+#ace-topbar nav a { background:transparent !important; color:rgba(255,255,255,.55) !important; padding:8px 13px !important }
+#ace-topbar nav a.active, #ace-topbar nav a:hover { color:#fff !important; background:rgba(255,255,255,.08) !important }
+#ace-topbar .site-link { border:1px solid rgba(255,255,255,.12) }
+.studio-intro { position:relative; overflow:hidden; text-align:center; padding:64px 24px 58px; margin:0 0 20px; border:1px solid rgba(255,255,255,.08); border-radius:30px; background:radial-gradient(ellipse 45% 115% at 50% 30%,rgba(39,72,255,.8),transparent 70%),radial-gradient(ellipse 45% 95% at 5% 90%,rgba(255,127,36,.65),transparent 72%),radial-gradient(ellipse 45% 95% at 95% 90%,rgba(255,127,36,.65),transparent 72%),#030306 }
+.studio-intro:before { content:""; position:absolute; inset:-40% -10%; background:repeating-linear-gradient(105deg,transparent 0 18%,rgba(91,130,255,.13) 19% 20%,transparent 21% 34%); filter:blur(16px); transform:rotate(-4deg); pointer-events:none }
+.studio-intro > * { position:relative }
+.studio-intro > span { display:block; color:rgba(255,255,255,.7); font-size:10px; letter-spacing:.28em; margin-bottom:16px }
+.studio-intro h1 { max-width:760px; margin:0 auto 14px; font-size:38px; line-height:1.12; letter-spacing:-.045em; font-weight:500 !important }
+.studio-intro p { color:rgba(255,255,255,.68); font-size:13px; margin:0 }
+.ace-pane { background:rgba(15,15,20,.88) !important; border:1px solid rgba(255,255,255,.09) !important; backdrop-filter:blur(24px) }
+.ace-cbox { background:rgba(0,0,0,.5) !important; border-color:rgba(255,255,255,.11) !important }
+#ace-compose { background:linear-gradient(100deg,#2454ff,#3478ff) !important; box-shadow:0 8px 28px rgba(36,84,255,.28) !important }
+
 @media (max-width: 760px) {
   .gradio-container { padding:10px !important }
-  #ace-topbar .tagline, #ace-topbar .model, #ace-topbar .long { display:none }
+  #ace-topbar .tagline, #ace-topbar .model, #ace-topbar .long, #ace-topbar .site-link { display:none }
+  #ace-topbar nav { margin-right:0; gap:0 }
+  #ace-topbar nav a { padding:7px 9px !important }
   #ace-topbar .logo { font-size:16px }
+  .studio-intro { padding:46px 18px 42px }
+  .studio-intro h1 { font-size:29px }
   #ace-topbar a { padding:7px 12px; font-size:11px }
   .ace-pane { border-radius:24px !important; padding:20px 14px 14px !important }
 }
@@ -478,13 +554,13 @@ gradio-app, .gradio-container { background:#000 !important }
 # that comparison fails on a gr.themes.GoogleFont.
 HEAD = (
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;700&display=swap">'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">'
 )
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.blue,
     neutral_hue=gr.themes.colors.neutral,
     radius_size=gr.themes.sizes.radius_lg,
-    font=["Unbounded", "-apple-system", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+    font=["Inter", "-apple-system", "PingFang SC", "Microsoft YaHei", "sans-serif"],
 ).set(
     body_background_fill="#000000",
     body_background_fill_dark="#000000",
@@ -591,11 +667,45 @@ def add_tag(caption, tag):
 
 first = example("en")
 
-with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
+
+def maybe_compose(autorun, caption, lyrics, seconds, seed, score, cover):
+    """Run after landing values are committed; do nothing for an ordinary Studio visit."""
+    if autorun:
+        yield from compose(caption, lyrics, seconds, seed, score, cover)
+    else:
+        yield (gr.skip(),) * 6
+
+
+def landing_values(request: gr.Request):
+    """Populate the streaming Studio from the custom landing page's query string."""
+    params = request.query_params if request else {}
+    from_landing = "caption" in params
+    caption_value = params.get("caption", first[0])[:4000]
+    lyrics_value = params.get("lyrics", "" if from_landing else first[1])[:12000]
+    try:
+        seconds_value = min(LONGEST, max(30, float(params.get("seconds", DEFAULT_SECONDS))))
+    except (TypeError, ValueError):
+        seconds_value = DEFAULT_SECONDS
+    try:
+        seed_value = int(params.get("seed", -1))
+    except (TypeError, ValueError):
+        seed_value = -1
+    score_value = params.get("score", "").lower() in {"1", "true", "yes"}
+    cover_value = _uploaded_cover(params.get("cover"))
+    autorun_value = params.get("autorun", "") == "1"
+    return caption_value, lyrics_value, cover_value, seconds_value, seed_value, score_value, autorun_value
+
+
+with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
     gr.HTML(
-        '<div class="bar"><div class="brand"><span class="logo">ACE Music</span><span class="model">V1 Flash</span>'
-        '<span class="tagline">Full songs from a description and lyrics, streamed while they are made</span></div>'
-        '<a href="https://acemusic.ai/create/" target="_blank" rel="noopener"><span class="long">More on </span>acemusic.ai ↗</a></div>',
+        '<div class="bar"><a class="brand" href="/"><span class="logo">ACE Music</span>'
+        '<span class="model">V1 Flash</span></a>'
+        '<nav><a href="/">Home</a><a class="active" href="/studio/">Studio</a>'
+        '<a href="/workflow/?ui=canvas">Workflow</a></nav>'
+        '<a class="site-link" href="https://acemusic.ai/" target="_blank" rel="noopener">acemusic.ai ↗</a></div>'
+        '<div class="studio-intro"><span>AI SONG GENERATOR</span>'
+        '<h1>Turn your ideas and melodies into songs.</h1>'
+        '<p>Describe your track, add lyrics or a reference, and listen while the song is created.</p></div>',
         elem_id="ace-topbar",
         padding=False,
     )
@@ -663,6 +773,17 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
     for button, tag in zip(tags, TAGS):
         button.click(add_tag, [caption, gr.State(tag)], caption)
     song = gr.State()
+    autostart = gr.State(False)
+    landing_run = demo.load(
+        landing_values,
+        outputs=[caption, lyrics, cover, seconds, seed, score, autostart],
+    ).then(
+        maybe_compose,
+        [autostart, caption, lyrics, seconds, seed, score, cover],
+        [player, status, plan, abc, file, song],
+        concurrency_limit=1,
+    )
+    landing_run.then(master, song, [file, status])
     go.click(
         compose,
         [caption, lyrics, seconds, seed, score, cover],
@@ -672,5 +793,80 @@ with gr.Blocks(title="ACE Music V1 Flash", fill_width=True) as demo:
 
 demo.queue(max_size=20)
 
+# Gradio Server exposes the custom page and a final-output API; the mounted Blocks
+# app retains its native queue for progressive PCM playback and cancellation.
+server = gr.Server(title="ACE Music V1 Flash")
+
+
+@server.get("/", response_class=HTMLResponse)
+def landing_page():
+    return (HERE / "studio.html").read_text(encoding="utf-8")
+
+
+@server.api(name="compose", concurrency_limit=1)
+def api_compose(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS,
+                seed: float = -1, score: bool = False, cover: str = "") -> dict:
+    cover_path = _uploaded_cover(cover)
+    if cover and not cover_path:
+        raise gr.Error("Upload the reference audio through Gradio first.")
+    paths, status = _finish_song(caption, lyrics, seconds, seed, score, cover_path)
+    return {"mp3_url": _file_url(paths[0]), "flac_url": _file_url(paths[1]), "status": status}
+
+
+# Register Server endpoints and fire the ZeroGPU startup hook before mounting apps.
+_port_env = os.environ.get("GRADIO_SERVER_PORT")
+os.environ["GRADIO_SERVER_PORT"] = "7861"
+try:
+    server.launch(
+        prevent_thread_lock=True,
+        server_name="127.0.0.1",
+        server_port=7861,
+        quiet=True,
+        show_error=False,
+        ssr_mode=False,
+    )
+finally:
+    if _port_env is None:
+        del os.environ["GRADIO_SERVER_PORT"]
+    else:
+        os.environ["GRADIO_SERVER_PORT"] = _port_env
+try:
+    server.close()
+except Exception:
+    pass
+
+server = gr.mount_gradio_app(
+    server,
+    demo,
+    path="/studio",
+    theme=THEME,
+    css=CSS,
+    js=LOOK,
+    head=HEAD,
+    ssr_mode=False,
+)
+
+workflow_demo = gr.Workflow(
+    graph=str(HERE / "workflow.json"),
+    bind={"ace_music_compose": ace_music_compose},
+)
+workflow_demo.title = "ACE Music V1 Flash Workflow"
+
+# Gradio's component endpoint passes FastAPI Request where ZeroGPU expects gr.Request.
+_get_function_with_locals = gradio_utils.get_function_with_locals
+
+
+@wraps(_get_function_with_locals)
+def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, request, *args, **kwargs):
+    if blocks is workflow_demo and isinstance(request, Request):
+        request = gr.Request(request=request)
+    return _get_function_with_locals(
+        fn, blocks, event_id, in_event_listener, request, *args, **kwargs
+    )
+
+
+gradio_utils.get_function_with_locals = _workflow_function_with_locals
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", ssr_mode=False)
+
 if __name__ == "__main__":
-    demo.launch(theme=THEME, css=CSS, js=LOOK, head=HEAD, ssr_mode=False)
+    uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
