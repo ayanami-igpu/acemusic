@@ -26,7 +26,7 @@ Write a description of the music and, if you like, the lyrics. The model plans t
 ## Studio + Workflow
 
 - **`/` — Landing:** an ACE Music-inspired spectral hero and glass composer. Add a description, lyrics, or an uploaded/recorded reference, then continue into the live Studio.
-- **`/studio` — Streaming Studio:** the native Gradio queue streams PCM audio while generation continues, with advanced settings, cancellation, plan/score views, and MP3/FLAC downloads.
+- **`/studio` — Streaming Studio:** a bespoke HTML/CSS/JavaScript application served directly by Gradio Server, with no mounted Gradio components. Its `studio_stream` v2 API sends status, plan, ABC and base64 stereo PCM over SSE; Web Audio schedules the chunks for live playback. It includes advanced settings, cooperative cancellation, real browser-session history, search, reference upload/recording, plan/score views, and MP3/FLAC downloads.
 - **`/workflow` — Workflow canvas:** a starter description + lyrics → ACE Music → song graph using the reusable `ace_music_compose` operator. Workflow returns the finished MP3.
 - **API:** the Gradio Server also exposes `compose` for final MP3/FLAC output. All interfaces consume the same `compose` generator and `master` post-processing path.
 
@@ -58,6 +58,6 @@ Embedded by a page of `ACEMUSIC_EMBED_HOSTS`, it leaves out its header with the 
 
 ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
 
-The custom Server/Studio/Workflow integration lives in `app.py`, `studio.html`, and `workflow.json`. The underlying `acemusic/` runtime is from the official Flash implementation.
+The custom Server/Studio/Workflow integration lives in `app.py`, `studio.html`, `studio_pro.html`, `workflow.html`, and `workflow.json`. The underlying `acemusic/` runtime is from the official Flash implementation.
 
 Compatibility note: the published runtime has no forward pass for 18 `refiner_*` tensors in the current DiT checkpoint. `acemusic/backend/pytorch/dit.py` ignores exactly those known keys with a warning and retains strict loading for every other tensor.
