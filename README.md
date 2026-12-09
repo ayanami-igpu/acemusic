@@ -7,10 +7,6 @@ sdk: gradio
 sdk_version: 6.33.0
 python_version: "3.12"
 app_file: app.py
-hf_oauth: true
-hf_oauth_expiration_minutes: 43200
-hf_oauth_scopes:
-  - inference-api
 pinned: false
 short_description: Full songs from a description and lyrics, streamed live
 models:
