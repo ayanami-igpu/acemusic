@@ -657,6 +657,36 @@ gradio-app, .gradio-container { background:#08090b !important }
 #ace-player audio { height:32px }
 .ace-workspace #ace-plan { margin-top:4px }
 
+/* Refined monitoring mixer and mastering export presentation. */
+.monitor-volume { display:flex; align-items:center; gap:7px; min-width:104px }
+#ace-mute { width:31px; height:23px; padding:0; color:#7e91b4; background:#111720; border:1px solid #28354a; border-radius:4px; font-size:6px; letter-spacing:.04em }
+#ace-mute:hover { color:#c0d2f3; border-color:#405b8a }
+#ace-mute.muted { width:42px; color:#d3a77a; background:#1e1711; border-color:#473421 }
+#ace-volume { --volume-level:90%; width:68px; height:3px; margin:0; appearance:none; -webkit-appearance:none; background:linear-gradient(90deg,#668ee8 0 var(--volume-level),#273041 var(--volume-level) 100%); border-radius:3px; outline:none }
+#ace-volume::-webkit-slider-thumb { width:9px; height:9px; appearance:none; -webkit-appearance:none; background:#b9cdf6; border:2px solid #273a5d; border-radius:50%; cursor:pointer }
+#ace-volume::-moz-range-thumb { width:7px; height:7px; background:#b9cdf6; border:2px solid #273a5d; border-radius:50%; cursor:pointer }
+.native-audio { margin-top:8px !important; background:#0b0e12 !important; border-color:#242c37 !important }
+.native-audio > button { color:#66758d !important; font-size:8px !important; letter-spacing:.05em }
+.native-audio #ace-player { padding:5px 0 0 !important; background:transparent !important; border:0 !important; box-shadow:none !important }
+.native-audio #ace-player .label-wrap, .native-audio #ace-player > label { display:none !important }
+.exports-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; margin:15px 0 8px; padding:0 2px }
+.exports-heading > div:first-child > span { display:block; margin-bottom:4px; color:#59677e; font-size:7px; letter-spacing:.15em }
+.exports-heading strong { color:#cbd5e5; font-size:11px; font-weight:500 !important }
+.export-formats { display:flex; gap:5px }
+.export-formats span { padding:4px 6px; color:#72829d; background:#111720; border:1px solid #263145; border-radius:4px; font-size:6px; letter-spacing:.06em; white-space:nowrap }
+#ace-exports { min-height:0 !important; padding:0 !important; background:transparent !important; border:0 !important; box-shadow:none !important }
+#ace-exports > .label-wrap, #ace-exports > label { display:none !important }
+#ace-exports .wrap, #ace-exports .file-preview { padding:0 !important; background:transparent !important; border:0 !important; box-shadow:none !important }
+#ace-exports .file-preview table { width:100%; border-spacing:0 6px !important; background:transparent !important }
+#ace-exports .file-preview thead { display:none }
+#ace-exports .file-preview tr { background:#10151c !important }
+#ace-exports .file-preview td { padding:11px 12px !important; color:#aebdd4 !important; background:#10151c !important; border-top:1px solid #26303d !important; border-bottom:1px solid #26303d !important; font-size:10px !important }
+#ace-exports .file-preview td:first-child { border-left:1px solid #26303d !important; border-radius:6px 0 0 6px }
+#ace-exports .file-preview td:last-child { border-right:1px solid #26303d !important; border-radius:0 6px 6px 0 }
+#ace-exports .file-preview a { color:#b8cdf2 !important; text-decoration:none !important }
+#ace-exports .file-preview a:hover { color:#e0eaff !important }
+#ace-exports .file-preview button { color:#71829e !important; background:transparent !important }
+
 @media (max-width: 900px) {
   .ace-tracklist { display:none !important }
   .waveform-shell { height:180px }
@@ -680,6 +710,9 @@ gradio-app, .gradio-container { background:#08090b !important }
   .transport-time > span { font-size:13px }
   .waveform-shell { height:155px }
   .ace-inspector .tab-nav button { padding:0 8px; font-size:8px }
+  .monitor-volume { margin-left:auto; min-width:91px }
+  #ace-volume { width:54px }
+  .export-formats span { font-size:5px; padding:4px }
 }
 """
 
@@ -804,14 +837,6 @@ def add_tag(caption, tag):
 first = example("en")
 
 
-def maybe_compose(autorun, caption, lyrics, seconds, seed, score, cover):
-    """Run after landing values are committed; do nothing for an ordinary Studio visit."""
-    if autorun:
-        yield from compose(caption, lyrics, seconds, seed, score, cover)
-    else:
-        yield (gr.skip(),) * 6
-
-
 def landing_values(request: gr.Request):
     """Populate the streaming Studio from the custom landing page's query string."""
     params = request.query_params if request else {}
@@ -828,8 +853,7 @@ def landing_values(request: gr.Request):
         seed_value = -1
     score_value = params.get("score", "").lower() in {"1", "true", "yes"}
     cover_value = _uploaded_cover(params.get("cover"))
-    autorun_value = params.get("autorun", "") == "1"
-    return caption_value, lyrics_value, cover_value, seconds_value, seed_value, score_value, autorun_value
+    return caption_value, lyrics_value, cover_value, seconds_value, seed_value, score_value
 
 
 with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
@@ -869,7 +893,9 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
                 '<div class="transport-deck"><button id="ace-transport-toggle" type="button" '
                 'aria-label="Play generated audio">▶</button><div class="transport-time">'
                 '<span id="ace-timecode">00:00:00:00</span><small>25 FPS · PLAYHEAD</small></div>'
-                '<div class="monitor-label"><i></i> MASTER MONITOR</div></div>'
+                '<div class="monitor-label"><i></i> MASTER MONITOR</div>'
+                '<div class="monitor-volume"><button id="ace-mute" type="button" aria-label="Mute audio">VOL</button>'
+                '<input id="ace-volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Monitor volume"></div></div>'
                 '<div class="timeline-ruler"><span>00:00</span><span>00:30</span><span>01:00</span>'
                 '<span>01:30</span><span>02:00</span><span>04:00</span></div>'
                 '<div class="waveform-shell"><canvas id="ace-waveform" aria-label="Generated audio waveform"></canvas>'
@@ -878,22 +904,29 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
                 '<span>48 kHz / 24-bit export</span></div>'
             )
             status = gr.Markdown(elem_id="ace-status")
-            player = gr.Audio(
-                label="Monitoring · Stereo Output",
-                streaming=True,
-                autoplay=True,
-                interactive=False,
-                elem_id="ace-player",
-                elem_classes="ace-cbox",
-            )
+            with gr.Accordion("Native Audio Controls", open=False, elem_classes=["ace-advanced", "native-audio"]):
+                player = gr.Audio(
+                    label="Stereo Output",
+                    show_label=False,
+                    streaming=True,
+                    autoplay=True,
+                    interactive=False,
+                    elem_id="ace-player",
+                    elem_classes="ace-cbox",
+                )
             plan = gr.Textbox(label="Song Analysis · tempo, key and structure", interactive=False, elem_id="ace-plan", elem_classes="ace-cbox")
+            gr.HTML(
+                '<div class="exports-heading"><div><span>MASTERING</span><strong>Session Exports</strong></div>'
+                '<div class="export-formats"><span>MP3 · 320 KBPS</span><span>FLAC · 24-BIT</span></div></div>'
+            )
             file = gr.File(
-                label="Master Exports · MP3 + FLAC",
+                label="Master Exports",
+                show_label=False,
                 file_count="multiple",
                 interactive=False,
                 height=96,
                 elem_id="ace-exports",
-                elem_classes="ace-cbox",
+                elem_classes=["ace-cbox", "ace-export-files"],
             )
             with gr.Accordion("Score Editor · ABC notation", open=False, elem_classes="ace-advanced"):
                 abc = gr.Code(show_label=False, language=None, interactive=False, lines=12, max_lines=12)
@@ -955,17 +988,11 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
     for button, tag in zip(tags, TAGS):
         button.click(add_tag, [caption, gr.State(tag)], caption)
     song = gr.State()
-    autostart = gr.State(False)
-    landing_run = demo.load(
+    # Landing values are loaded only. Generation starts exclusively from Generate Song.
+    demo.load(
         landing_values,
-        outputs=[caption, lyrics, cover, seconds, seed, score, autostart],
-    ).then(
-        maybe_compose,
-        [autostart, caption, lyrics, seconds, seed, score, cover],
-        [player, status, plan, abc, file, song],
-        concurrency_limit=1,
+        outputs=[caption, lyrics, cover, seconds, seed, score],
     )
-    landing_run.then(master, song, [file, status])
     go.click(
         compose,
         [caption, lyrics, seconds, seed, score, cover],
@@ -983,6 +1010,11 @@ server = gr.Server(title="ACE Music V1 Flash")
 @server.get("/", response_class=HTMLResponse)
 def landing_page():
     return (HERE / "studio.html").read_text(encoding="utf-8")
+
+
+@server.get("/workflow", response_class=HTMLResponse)
+def workflow_page():
+    return (HERE / "workflow.html").read_text(encoding="utf-8")
 
 
 @server.api(name="compose", concurrency_limit=1)
@@ -1048,7 +1080,7 @@ def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, requ
 
 
 gradio_utils.get_function_with_locals = _workflow_function_with_locals
-server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", ssr_mode=False)
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow/canvas", ssr_mode=False)
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
