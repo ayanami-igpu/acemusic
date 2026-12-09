@@ -41,35 +41,14 @@ except ImportError:
     spaces = None
 
 import gradio as gr
-from gradio.context import LocalContext
 from gradio import utils as gradio_utils
 from gradio.utils import get_upload_folder
 from gradio_client import utils as client_utils
 from fastapi import Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 from functools import wraps
 import numpy as np
 import uvicorn
-
-# Match pi-H3's multi-app ZeroGPU handling: a worker may be forked by Studio and
-# later serve Workflow, so restore the Blocks associated with each incoming call.
-_BLOCKS_BY_ID = {}
-try:
-    import spaces.zero.gradio as _zerogpu_gradio
-except ImportError:
-    _zerogpu_gradio = None
-if _zerogpu_gradio is not None:
-    class _WorkerContextualizer(_zerogpu_gradio.WorkerContextualizer):
-        def __init__(self):
-            super().__init__()
-            self.blocks_id = id(LocalContext.blocks.get(None))
-
-        def __call__(self):
-            super().__call__()
-            if self.blocks_id in _BLOCKS_BY_ID:
-                LocalContext.blocks.set(_BLOCKS_BY_ID[self.blocks_id])
-
-    _zerogpu_gradio.WorkerContextualizer = _WorkerContextualizer
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -80,7 +59,6 @@ from acemusic.host.logging_setup import configure, get_logger  # noqa: E402
 from acemusic.options import validate_options  # noqa: E402
 from acemusic.session import Session  # noqa: E402
 from acemusic.timeline import SAMPLE_RATE  # noqa: E402
-from zerogpu_quota import configure_zerogpu_quota  # noqa: E402
 
 configure("space")
 log = get_logger("space")
@@ -1030,7 +1008,7 @@ def landing_values(request: gr.Request):
     return caption_value, lyrics_value, cover_value, seconds_value, seed_value, score_value
 
 
-with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as _legacy_blocks:
+with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
     with gr.Row(equal_height=False, elem_id="ace-studio-grid"):
         with gr.Column(scale=1, min_width=68, elem_classes=["ace-pane", "ace-navrail"]):
             gr.HTML(
@@ -1167,7 +1145,7 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as _legac
         button.click(add_tag, [caption, gr.State(tag)], caption)
     song = gr.State()
     # Landing values are loaded only. Generation starts exclusively from Generate Song.
-    _legacy_blocks.load(
+    demo.load(
         landing_values,
         outputs=[caption, lyrics, cover, seconds, seed, score],
     )
@@ -1178,18 +1156,15 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as _legac
         concurrency_limit=1,
     ).then(master, song, [file, status])
 
-_legacy_blocks.queue(max_size=20)
+demo.queue(max_size=20)
 
 # Gradio Server exposes the custom page and a final-output API; the mounted Blocks
 # app retains its native queue for progressive PCM playback and cancellation.
 server = gr.Server(title="ACE Music V1 Flash")
-configure_zerogpu_quota(server, os.getenv("SPACE_HOST", ""), os.getenv("OAUTH_CLIENT_ID"))
 
 
 @server.get("/", response_class=HTMLResponse)
 def landing_page(view: str = ""):
-    if view == "workflow":
-        return RedirectResponse("/workflow/?ui=canvas", status_code=307)
     if view == "studio":
         return studio_page()
     return (HERE / "studio.html").read_text(encoding="utf-8")
@@ -1333,54 +1308,17 @@ workflow_demo.title = "ACE Music V1 Flash Workflow"
 _get_function_with_locals = gradio_utils.get_function_with_locals
 
 
-def _workflow_function_with_locals(*args, request=None, **kwargs):
-    if isinstance(request, Request):
+@wraps(_get_function_with_locals)
+def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, request, *args, **kwargs):
+    if blocks is workflow_demo and isinstance(request, Request):
         request = gr.Request(request=request)
-    return _get_function_with_locals(*args, request=request, **kwargs)
+    return _get_function_with_locals(
+        fn, blocks, event_id, in_event_listener, request, *args, **kwargs
+    )
 
 
 gradio_utils.get_function_with_locals = _workflow_function_with_locals
-
-WORKFLOW_HEAD = """
-<style>
-.view-toggle { display:none !important; }
-.ace-wf-tabs { display:flex; align-items:center; gap:4px; padding:4px; margin-left:10px; background:#202124; border:1px solid #34363b; border-radius:11px; }
-.ace-wf-tabs a { padding:5px 15px; color:#a6a8ad; border-radius:7px; font-size:12px; font-weight:600; line-height:1.35; text-decoration:none; white-space:nowrap; }
-.ace-wf-tabs a:hover { color:#fff; background:#2b2d31; }
-.ace-wf-tabs a.active { color:#16171a; background:#f1f1f2; }
-</style>
-<script>
-(() => {
-  const query = new URLSearchParams(location.search);
-  if (!query.has('ui')) {
-    query.set('ui', 'canvas');
-    location.replace(location.pathname + '?' + query);
-    return;
-  }
-  query.delete('ui');
-  query.delete('view');
-  const rest = query.toString();
-  const home = rest ? '/?' + rest : '/';
-  const studio = rest ? '/?view=studio&' + rest : '/?view=studio';
-  const tabs = `<div class="ace-wf-tabs"><a href="${home}">Home</a><a href="${studio}">Studio</a><a class="active">Workflow</a></div>`;
-  new MutationObserver(() => {
-    const title = document.querySelector('.toolbar-left .name-text');
-    const host = title && (title.closest('.name-btn') || title);
-    if (host && !host.parentElement.querySelector(':scope > .ace-wf-tabs')) host.insertAdjacentHTML('afterend', tabs);
-  }).observe(document.documentElement, { childList:true, subtree:true });
-})();
-</script>
-"""
-server = gr.mount_gradio_app(
-    server,
-    workflow_demo,
-    path="/workflow",
-    head=WORKFLOW_HEAD,
-    ssr_mode=False,
-)
-
-for _blocks in (server.get_blocks(), workflow_demo):
-    _BLOCKS_BY_ID[id(_blocks)] = _blocks
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", ssr_mode=False)
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
