@@ -404,10 +404,22 @@ def master(song):
     folder = Path(song)
     seed = json.loads((folder / "events.jsonl").read_text(encoding="utf-8").splitlines()[0]).get("seed", "")
     audio = np.asarray(committed_pcm(folder / "audio.f32"))
+    upload_folder = Path(get_upload_folder())
+    upload_folder.mkdir(parents=True, exist_ok=True)
     paths = []
     for kind in ("mp3", "flac"):
-        path = folder / f"acemusic-{seed}.{kind}"
-        write_audio(audio, path, kind)
+        fd, filename = tempfile.mkstemp(
+            prefix=f"acemusic-{seed}-",
+            suffix=f".{kind}",
+            dir=upload_folder,
+        )
+        os.close(fd)
+        path = Path(filename)
+        try:
+            write_audio(audio, path, kind)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
         paths.append(str(path))
     return paths, f"Done: {len(audio) / SAMPLE_RATE:.0f} s, seed {seed}"
 
