@@ -1165,13 +1165,7 @@ server = gr.Server(title="ACE Music V1 Flash")
 
 @server.get("/", response_class=HTMLResponse)
 def landing_page(view: str = ""):
-    # Embed the Studio document in the root view container. The browser never
-    # needs to fetch /studio/ just to switch tabs, avoiding nested navigation
-    # and frame-policy/network failures. Escape '<' so Studio's </script> tags
-    # cannot terminate the root page's script element.
-    studio_document = json.dumps(studio_page()).replace("<", "\\u003c")
-    html = (HERE / "studio.html").read_text(encoding="utf-8")
-    return html.replace("__ACE_STUDIO_DOCUMENT__", studio_document)
+    return (HERE / "studio.html").read_text(encoding="utf-8")
 
 
 @server.get("/studio", response_class=HTMLResponse)
@@ -1322,7 +1316,29 @@ def _workflow_function_with_locals(fn, blocks, event_id, in_event_listener, requ
 
 
 gradio_utils.get_function_with_locals = _workflow_function_with_locals
-server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", ssr_mode=False)
+
+WORKFLOW_HEAD = """
+<style>
+.view-toggle { display:none !important; }
+.ace-wf-tabs { display:flex; align-items:center; gap:4px; padding:4px; margin-left:10px; background:#202124; border:1px solid #34363b; border-radius:11px; }
+.ace-wf-tabs a { padding:5px 15px; color:#a6a8ad; border-radius:7px; font-size:12px; font-weight:600; line-height:1.35; text-decoration:none; white-space:nowrap; }
+.ace-wf-tabs a:hover { color:#fff; background:#2b2d31; }
+.ace-wf-tabs a.active { color:#16171a; background:#f1f1f2; }
+</style>
+<script>
+(() => {
+  const query = new URLSearchParams(location.search);
+  if (!query.has('ui')) { query.set('ui', 'canvas'); location.replace(location.pathname + '?' + query); return; }
+  const tabs = '<div class="ace-wf-tabs"><a href="/">Home</a><a href="/studio/">Studio</a><a class="active">Workflow</a></div>';
+  new MutationObserver(() => {
+    const title = document.querySelector('.toolbar-left .name-text');
+    const host = title && (title.closest('.name-btn') || title);
+    if (host && !host.parentElement.querySelector(':scope > .ace-wf-tabs')) host.insertAdjacentHTML('afterend', tabs);
+  }).observe(document.documentElement, { childList:true, subtree:true });
+})();
+</script>
+"""
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", head=WORKFLOW_HEAD, ssr_mode=False)
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
