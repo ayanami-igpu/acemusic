@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACE Music V1 Flash — AI Song Generator</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:dark; --blue:#315dff; --muted:rgba(255,255,255,.62) }
+  html,body { margin:0; min-height:100%; background:#030304; color:#fff; font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+  body { min-height:100vh; overflow-x:hidden }
+  a { color:inherit; text-decoration:none }
+  button,input,textarea,select { font:inherit }
+  button { cursor:pointer }
+  .topbar { height:66px; padding:0 clamp(20px,4vw,58px); display:flex; align-items:center; gap:44px; border-bottom:1px solid rgba(255,255,255,.09); position:relative; z-index:20; background:rgba(3,3,4,.82); backdrop-filter:blur(18px) }
+  .brand { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:650; letter-spacing:-.045em; white-space:nowrap }
+  .brand-mark { width:25px; height:25px; display:grid; place-items:center; font-size:20px; font-weight:800; transform:rotate(-8deg) }
+  .brand small { color:#8da6ff; border:1px solid rgba(141,166,255,.28); border-radius:10px; padding:3px 7px; font-size:9px; letter-spacing:.06em; font-weight:500 }
+  .nav { display:flex; align-items:center; gap:30px; font-size:12px; color:rgba(255,255,255,.75) }
+  .nav a:hover { color:#fff }
+  .nav .canvas-link { color:#a9baff }
+  .actions { margin-left:auto; display:flex; gap:12px; align-items:center; font-size:12px }
+  .login { border:1px solid rgba(255,255,255,.22); border-radius:18px; padding:7px 15px }
+  .signup { background:#fff; color:#111; border-radius:18px; padding:8px 16px; font-weight:550 }
+  .hero { min-height:calc(100vh - 66px); position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; padding:clamp(110px,17vh,180px) 20px 80px; overflow:hidden }
+  #spectrum { position:absolute; inset:0; width:100%; height:100%; z-index:-3 }
+  .hero:before { content:""; position:absolute; inset:0; z-index:-2; background:linear-gradient(#030304 0%,transparent 22%,transparent 68%,rgba(3,3,4,.45) 100%); pointer-events:none }
+  .hero:after { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at center,transparent 25%,rgba(0,0,0,.18) 80%); pointer-events:none }
+  .eyebrow { font-size:10px; letter-spacing:.3em; color:rgba(255,255,255,.72); margin:0 0 23px; text-align:center }
+  h1 { max-width:920px; margin:0; text-align:center; font-size:clamp(42px,5.2vw,72px); line-height:1.07; letter-spacing:-.058em; font-weight:500; text-wrap:balance; text-shadow:0 2px 26px rgba(0,0,0,.2) }
+  .subtitle { margin:23px 0 38px; text-align:center; color:rgba(255,255,255,.7); font-size:13px; line-height:1.6; font-weight:300 }
+  .composer { width:min(100%,650px); border:1px solid rgba(255,255,255,.14); border-radius:19px; padding:18px 18px 13px; background:rgba(24,22,29,.55); box-shadow:0 22px 80px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06); backdrop-filter:blur(28px); -webkit-backdrop-filter:blur(28px) }
+  .prompt { width:100%; min-height:74px; resize:none; border:0; outline:0; background:transparent; color:#fff; font-size:13px; line-height:1.65; padding:0 2px 12px }
+  .prompt::placeholder,.lyrics::placeholder { color:rgba(255,255,255,.43) }
+  .composer-bottom { display:flex; align-items:center; gap:7px }
+  .tool { height:31px; display:inline-flex; align-items:center; gap:6px; border:1px solid rgba(255,255,255,.13); border-radius:16px; background:rgba(0,0,0,.32); color:rgba(255,255,255,.85); padding:0 11px; font-size:10px; white-space:nowrap }
+  .tool:hover,.tool.active { background:rgba(255,255,255,.11); border-color:rgba(255,255,255,.25) }
+  .tool.recording { color:#ff9898; border-color:rgba(255,90,90,.5); animation:pulse 1.2s infinite }
+  .tool:disabled { opacity:.35; cursor:default }
+  .tool svg { width:12px; height:12px }
+  .create { margin-left:auto; height:33px; min-width:80px; border:0; border-radius:17px; background:var(--blue); color:#fff; padding:0 20px; font-size:11px; font-weight:550; box-shadow:0 7px 24px rgba(49,93,255,.35) }
+  .create:hover { background:#4872ff }
+  .create:disabled { opacity:.65; cursor:wait }
+  .lyrics-wrap { display:none; border-top:1px solid rgba(255,255,255,.08); padding-top:12px; margin-top:8px }
+  .lyrics-wrap.open { display:block }
+  .lyrics { width:100%; min-height:86px; resize:vertical; border:0; outline:0; background:transparent; color:#fff; font-size:12px; line-height:1.6 }
+  .meta { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; color:rgba(255,255,255,.48); font-size:10px }
+  .meta label { display:flex; align-items:center; gap:7px }
+  .meta select { color:rgba(255,255,255,.72); background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.1); border-radius:10px; padding:4px 7px; font-size:10px }
+  #reference-name { max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .status { min-height:22px; margin-top:13px; text-align:center; color:rgba(255,255,255,.62); font-size:11px }
+  .status.error { color:#ffb0b0 }
+  .view-links { display:flex; gap:18px; margin-top:24px; font-size:11px; color:rgba(255,255,255,.55) }
+  .view-links a:hover { color:#fff }
+  .view-links span { color:#94abff }
+  #file-input { display:none }
+  @keyframes pulse { 50% { opacity:.55 } }
+  @media (max-width:760px) {
+    .topbar { height:58px; padding:0 18px; gap:20px }
+    .brand { font-size:17px }
+    .brand small,.nav a:not(.canvas-link),.login { display:none }
+    .nav { margin-left:auto; gap:12px }
+    .actions { margin-left:0 }
+    .signup { padding:7px 11px; font-size:10px }
+    .hero { min-height:calc(100vh - 58px); padding-top:100px }
+    h1 { font-size:42px }
+    .subtitle { max-width:360px }
+    .composer { padding:15px 13px 12px }
+    .tool { padding:0 9px }
+    .tool .tool-label { display:none }
+    .create { min-width:70px; padding:0 15px }
+  }
+  @media (prefers-reduced-motion:reduce) { .tool.recording { animation:none } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><span class="brand-mark">ac</span><span>ACE Music</span><small>V1 FLASH</small></a>
+  <nav class="nav" aria-label="Main navigation">
+    <a href="https://acemusic.ai/acemusic-v1/" target="_blank" rel="noopener">Features⌄</a>
+    <a href="https://acemusic.ai/" target="_blank" rel="noopener">MCP</a>
+    <a href="https://acemusic.ai/api-docs/" target="_blank" rel="noopener">API</a>
+    <a href="https://acemusic.ai/" target="_blank" rel="noopener">Pricing</a>
+    <a class="canvas-link" href="/workflow/?ui=canvas">Workflow</a>
+  </nav>
+  <div class="actions"><a class="login" href="/studio/">Studio</a><a class="signup" href="/studio/">Create for free</a></div>
+</header>
+<main class="hero">
+  <canvas id="spectrum" aria-hidden="true"></canvas>
+  <p class="eyebrow">AI SONG GENERATOR</p>
+  <h1>Turn your ideas and<br>melodies into songs.</h1>
+  <p class="subtitle">Generate complete songs from text, lyrics or a reference melody with ACE Music.</p>
+  <section class="composer" aria-label="Create a song">
+    <textarea id="prompt" class="prompt" maxlength="4000" aria-label="Song description">A cozy video game village theme with marimba and flute</textarea>
+    <div id="lyrics-wrap" class="lyrics-wrap"><textarea id="lyrics" class="lyrics" maxlength="12000" placeholder="Add lyrics, or leave empty for an instrumental…"></textarea></div>
+    <div class="composer-bottom">
+      <button id="reference" class="tool" title="Upload a song to cover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span class="tool-label">Reference</span></button>
+      <button id="lyrics-button" class="tool" title="Add lyrics"><span>＋</span><span class="tool-label">Lyrics</span></button>
+      <button id="record" class="tool" title="Record a melody"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="record-label" class="tool-label">Record</span></button>
+      <button id="play" class="tool" title="Play the reference" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10 6z"/></svg><span id="play-label" class="tool-label">Play</span></button>
+      <button id="create" class="create">Create</button>
+    </div>
+    <div class="meta"><span id="reference-name">No reference selected</span><label>Length <select id="seconds"><option value="60">60 s</option><option value="120" selected>120 s</option><option value="180">180 s</option><option value="240">240 s</option></select></label></div>
+  </section>
+  <div id="status" class="status" role="status"></div>
+  <div class="view-links"><a href="/studio/"><span>Open Studio</span> for advanced controls and live streaming</a><a href="/workflow/?ui=canvas">Workflow canvas →</a></div>
+</main>
+<input id="file-input" type="file" accept="audio/*">
+<audio id="preview" preload="auto"></audio>
+<script>
+const $ = id => document.getElementById(id);
+const state = { file:null, url:"", recorder:null, chunks:[], busy:false };
+function status(text, error=false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
+function acceptFile(file) {
+  if (!file) return;
+  if (!/^audio\//.test(file.type) && !/\.(wav|mp3|ogg|flac|m4a|webm|opus)$/i.test(file.name)) { status("Choose an audio file.", true); return; }
+  if (state.url) URL.revokeObjectURL(state.url);
+  state.file = file; state.url = URL.createObjectURL(file);
+  $("preview").src = state.url; $("play").disabled = false;
+  $("reference-name").textContent = `${file.name} · ${(file.size/1048576).toFixed(2)} MB`;
+  status("Reference ready. Create will open the live Studio.");
+}
+$("reference").onclick = () => $("file-input").click();
+$("file-input").onchange = e => { acceptFile(e.target.files[0]); e.target.value = ""; };
+$("lyrics-button").onclick = () => { const open = $("lyrics-wrap").classList.toggle("open"); $("lyrics-button").classList.toggle("active", open); if (open) $("lyrics").focus(); };
+$("play").onclick = () => {
+  const audio = $("preview");
+  if (audio.paused) { audio.play().catch(() => status("This browser could not play the reference.", true)); } else audio.pause();
+};
+$("preview").onplay = () => { $("play-label").textContent = "Pause"; };
+$("preview").onpause = () => { $("play-label").textContent = "Play"; };
+$("preview").onended = () => { $("play-label").textContent = "Play"; };
+async function toggleRecording() {
+  if (state.recorder?.state === "recording") { state.recorder.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { status("Recording is unavailable here; upload a reference instead.", true); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    state.chunks = []; state.recorder = new MediaRecorder(stream);
+    state.recorder.ondataavailable = e => { if (e.data.size) state.chunks.push(e.data); };
+    state.recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(state.chunks, {type:state.recorder.mimeType || "audio/webm"});
+      acceptFile(new File([blob], "recorded-melody.webm", {type:blob.type}));
+      $("record").classList.remove("recording"); $("record-label").textContent = "Record";
+    };
+    state.recorder.start(); $("record").classList.add("recording"); $("record-label").textContent = "Stop";
+    status("Recording your melody… press Stop when finished.");
+  } catch { status("Microphone access was not available; upload a reference instead.", true); }
+}
+$("record").onclick = toggleRecording;
+async function uploadReference(file) {
+  const form = new FormData(); form.append("files", file);
+  const response = await fetch("/gradio_api/upload", {method:"POST", body:form});
+  if (!response.ok) throw new Error(`Reference upload failed (${response.status}).`);
+  const paths = await response.json(); return Array.isArray(paths) ? paths[0] : paths;
+}
+$("create").onclick = async () => {
+  if (state.busy) return;
+  const caption = $("prompt").value.trim();
+  if (!caption) { status("Describe the song you want to create.", true); $("prompt").focus(); return; }
+  state.busy = true; $("create").disabled = true; $("create").textContent = "Preparing…"; status("");
+  try {
+    const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value, autorun:"1"});
+    if (state.file) { status("Uploading your reference…"); params.set("cover", await uploadReference(state.file)); }
+    status("Opening the live Studio…"); window.location.assign(`/studio/?${params.toString()}`);
+  } catch (error) {
+    status(error?.message || String(error), true); state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
+  }
+};
+$("prompt").addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") $("create").click(); });
+
+// An animated spectral ribbon inspired by ACE Music's blue/orange waveform artwork.
+const canvas = $("spectrum"), ctx = canvas.getContext("2d");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let width=0, height=0, dpr=1;
+function resize() { dpr=Math.min(devicePixelRatio||1,2); width=canvas.clientWidth; height=canvas.clientHeight; canvas.width=width*dpr; canvas.height=height*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
+addEventListener("resize", resize); resize();
+function ribbon(t, phase, yBase, amplitude, color, blur, lineWidth) {
+  ctx.beginPath();
+  for (let x=-20; x<=width+20; x+=5) {
+    const u=x/width;
+    const envelope=.38+.62*Math.abs(Math.sin(u*Math.PI*2.7+phase));
+    const y=yBase+Math.sin(u*Math.PI*3.25+phase+t)*amplitude*envelope+Math.sin(u*11+phase)*18;
+    x===-20?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle=color; ctx.lineWidth=lineWidth; ctx.lineCap="round"; ctx.filter=`blur(${blur}px)`; ctx.stroke(); ctx.filter="none";
+}
+function draw(ms=0) {
+  const t=reduceMotion?0:ms*.00012; ctx.clearRect(0,0,width,height);
+  const glow=ctx.createRadialGradient(width*.5,height*.58,0,width*.5,height*.58,width*.65); glow.addColorStop(0,"rgba(29,65,255,.22)"); glow.addColorStop(.65,"rgba(255,104,20,.09)"); glow.addColorStop(1,"rgba(0,0,0,0)"); ctx.fillStyle=glow; ctx.fillRect(0,0,width,height);
+  const y=height*.37, a=Math.min(height*.25,210);
+  ribbon(t,0,y,a,"rgba(255,103,28,.42)",45,115);
+  ribbon(t,.35,y-8,a*.96,"rgba(255,189,63,.52)",18,78);
+  ribbon(t,.58,y-18,a*.93,"rgba(38,69,255,.82)",22,66);
+  ribbon(t,.78,y-23,a*.91,"rgba(75,125,255,.78)",7,30);
+  ribbon(t,.9,y-26,a*.9,"rgba(255,103,58,.55)",3,3);
+  if (!reduceMotion) requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
