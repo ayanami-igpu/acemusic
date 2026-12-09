@@ -65,16 +65,9 @@
   .view-links a:hover { color:#fff }
   .view-links span { color:#94abff }
   #file-input { display:none }
-  .workflow-view { position:fixed; inset:66px 0 0; z-index:15; background:#08090b }
-  .workflow-view[hidden], .hero[hidden] { display:none !important }
-  .workflow-nav { height:48px; display:flex; align-items:center; justify-content:space-between; padding:0 22px; background:#0e1014; border-bottom:1px solid #252a32; font-size:11px }
-  .workflow-nav strong { font-size:12px; font-weight:550 }
-  .workflow-nav div { display:flex; gap:8px }
-  .workflow-nav a { padding:7px 12px; color:#aebbd0; background:#171c24; border:1px solid #2a3342; border-radius:6px }
-  .workflow-nav a:hover { color:#fff; background:#202836 }
-  .workflow-nav .quota-signin { color:#ffd166; background:#2a2110; border-color:#66501c }
-  #workflow-quota { color:#75d4ae; font-size:10px; white-space:nowrap }
-  .workflow-view iframe { width:100%; height:calc(100% - 48px); border:0 }
+  .view-page { position:fixed; inset:66px 0 0; z-index:15; background:#08090b }
+  .view-page[hidden], .hero[hidden] { display:none !important }
+  .view-page iframe { display:block; width:100%; height:100%; border:0 }
   @keyframes pulse { 50% { opacity:.55 } }
   @media (max-width:760px) {
     .topbar { height:58px; padding:0 12px; gap:10px }
@@ -89,7 +82,7 @@
     .ml-badge { display:none }
     .ml-badge img { height:23px }
     .hero { min-height:calc(100vh - 58px); padding-top:100px }
-    .workflow-view { inset:58px 0 0 }
+    .view-page { inset:58px 0 0 }
     h1 { font-size:42px }
     .subtitle { max-width:360px }
     .composer { padding:15px 13px 12px }
@@ -103,10 +96,10 @@
 <body>
 <header class="topbar">
   <a class="brand" href="/"><span>ACE Music</span><small>V1 FLASH</small></a>
-  <nav class="view-switch" aria-label="Switch application view"><a class="active" href="/">Home</a><a href="/studio/">Studio</a><a href="/workflow/">Workflow</a></nav>
+  <nav class="view-switch" aria-label="Switch application view"><a class="active" href="#home" data-view="home">Home</a><a href="#studio" data-view="studio">Studio</a><a href="#workflow" data-view="workflow">Workflow</a></nav>
   <div class="actions"><a class="build-own" href="https://hf.co/chat?mode=ml-intern&prompt=Build%20a%20professional%20AI%20music%20studio%20like%20ACE%20Music%20V1%20Flash%20on%20ZeroGPU" title="Build your own app like this with ML Intern">Build your own app ↗</a><a class="ml-badge" href="https://hf.co/chat?mode=ml-intern" title="Built with ML Intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-sm.svg" alt="Built with ML Intern"></a></div>
 </header>
-<main class="hero">
+<main id="home-view" class="hero">
   <canvas id="spectrum" aria-hidden="true"></canvas>
   <p class="eyebrow">AI SONG GENERATOR</p>
   <h1>Turn your ideas and<br>melodies into songs.</h1>
@@ -125,38 +118,46 @@
   </section>
   <div id="status" class="status" role="status"></div>
 </main>
-<section id="workflow-view" class="workflow-view" hidden><div class="workflow-nav"><strong>ACE Music Workflow</strong><div><a id="workflow-signin" class="quota-signin" href="/login/huggingface?_target_url=%2F%3Fview%3Dworkflow" target="_blank" rel="noopener">Sign in for personal quota ↗</a><span id="workflow-quota" hidden></span><a href="/">Home</a><a href="/?view=studio">Open Studio</a></div></div><iframe id="workflow-frame" data-src="/workflow/?ui=canvas" title="ACE Music Workflow canvas"></iframe></section>
+<section id="studio-view" class="view-page" hidden><iframe id="studio-frame" title="ACE Music Studio" allow="autoplay; clipboard-write; microphone"></iframe></section>
+<section id="workflow-view" class="view-page" hidden><iframe id="workflow-frame" data-src="/workflow/?ui=canvas" title="ACE Music Workflow canvas" allow="autoplay; clipboard-write"></iframe></section>
 <input id="file-input" type="file" accept="audio/*">
 <audio id="preview" preload="auto"></audio>
 <script>
 const $ = id => document.getElementById(id);
 const state = { file:null, url:"", recorder:null, chunks:[], busy:false };
-const workflowView = new URLSearchParams(location.search).get("view") === "workflow";
-async function checkWorkflowQuota() {
-  try {
-    const response = await fetch("/zerogpu/session", { cache: "no-store" });
-    const session = await response.json();
-    if (session.enabled && session.signedIn) {
-      $("workflow-signin").hidden = true;
-      $("workflow-quota").hidden = false;
-      $("workflow-quota").textContent = "✓ Personal quota connected";
-    } else {
-      $("workflow-signin").hidden = !session.enabled;
-      $("workflow-quota").hidden = session.enabled;
-      $("workflow-quota").textContent = "Personal quota sign-in unavailable";
-    }
-  } catch {
-    $("workflow-signin").hidden = false;
-    $("workflow-quota").hidden = true;
+function loadStudio(params = "") {
+  const frame = $("studio-frame");
+  frame.dataset.loaded = "1";
+  frame.src = `/studio/?embed=1${params ? "&" + params : ""}`;
+}
+function prepareEmbeddedStudio() {
+  const doc = $("studio-frame").contentDocument;
+  if (!doc) return;
+  doc.querySelector(".studio-top")?.remove();
+  const app = doc.querySelector(".app");
+  if (app) {
+    app.style.setProperty("height", "100vh", "important");
+    app.style.setProperty("min-height", "100vh", "important");
   }
 }
-if (workflowView) {
-  document.querySelector(".hero").hidden = true;
-  $("workflow-view").hidden = false;
-  $("workflow-frame").src = $("workflow-frame").dataset.src;
-  checkWorkflowQuota();
+$("studio-frame").addEventListener("load", prepareEmbeddedStudio);
+function setView(view) {
+  state.view = view;
+  $("home-view").hidden = view !== "home";
+  $("studio-view").hidden = view !== "studio";
+  $("workflow-view").hidden = view !== "workflow";
+  document.querySelectorAll("[data-view]").forEach(link => link.classList.toggle("active", link.dataset.view === view));
+  if (view === "studio" && !$("studio-frame").dataset.loaded) loadStudio();
+  if (view === "workflow" && !$("workflow-frame").dataset.loaded) {
+    $("workflow-frame").dataset.loaded = "1";
+    $("workflow-frame").src = $("workflow-frame").dataset.src;
+  }
 }
-window.addEventListener("focus", () => { if (workflowView) checkWorkflowQuota(); });
+document.querySelectorAll("[data-view]").forEach(link => {
+  link.onclick = event => { event.preventDefault(); setView(link.dataset.view); };
+});
+const initialView = new URLSearchParams(location.search).get("view");
+setView(["studio", "workflow"].includes(initialView) ? initialView : "home");
 function status(text, error=false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function acceptFile(file) {
   if (!file) return;
@@ -209,19 +210,16 @@ $("create").onclick = async () => {
   try {
     const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value});
     if (state.file) { status("Uploading your reference…"); params.set("cover", await uploadReference(state.file)); }
-    const url = `/studio/?${params.toString()}`;
-    status("Opening Studio — review your settings and click Generate Song to start.");
-    const link = document.createElement("a");
-    link.href = url; link.target = "_self"; document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => {
-      state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
-      $("status").innerHTML = `Still here? <a href="${url}" target="_blank" rel="noopener" style="color:#a9baff">Open Studio in a new tab →</a>`;
-    }, 4500);
+    loadStudio(params.toString());
+    setView("studio");
+    state.busy = false; $("create").disabled = false; $("create").textContent = "Create"; status("");
   } catch (error) {
     status(error?.message || String(error), true); state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
   }
 };
 $("prompt").addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") $("create").click(); });
+
+document.querySelector("header .brand").addEventListener("click", event => { event.preventDefault(); setView("home"); });
 
 // An animated spectral ribbon inspired by ACE Music's blue/orange waveform artwork.
 const canvas = $("spectrum"), ctx = canvas.getContext("2d");
