@@ -601,6 +601,67 @@ gradio-app, .gradio-container { background:#08090b !important }
 #ace-fine-print .prose { color:#525e70; font-size:9px; line-height:1.55 }
 #ace-fine-print a { color:#7486a6 }
 
+/* Advanced production workspace: track navigation, monitoring and tabbed inspection. */
+#ace-studio-grid { gap:12px !important; align-items:stretch !important }
+#ace-studio-grid > .ace-pane { min-width:0 }
+.ace-tracklist { padding:12px 10px !important; background:#0d0f12 !important; align-self:stretch }
+.track-panel-heading { height:34px; display:flex; align-items:center; justify-content:space-between; padding:0 5px 10px; border-bottom:1px solid #242a32; color:#778398; font-size:8px; letter-spacing:.16em }
+.track-panel-heading b { min-width:20px; padding:3px 5px; text-align:center; color:#657187; background:#15191f; border:1px solid #272e38; border-radius:4px; font-size:8px; font-weight:500 }
+.track-row { position:relative; display:flex; align-items:center; gap:8px; min-height:57px; margin-top:6px; padding:8px 7px; border:1px solid transparent; border-radius:6px }
+.track-row.active { background:#151a24; border-color:#29364f }
+.track-row.active:before { content:""; position:absolute; left:-1px; top:9px; bottom:9px; width:2px; background:#6d91ee; border-radius:2px }
+.track-color { flex:0 0 auto; width:3px; height:27px; border-radius:2px }
+.track-color.song { background:#6c8fe8 }.track-color.reference { background:#b28a5c }.track-color.notation { background:#5a9c91 }
+.track-row > div { min-width:0; flex:1 }
+.track-row strong { display:block; overflow:hidden; color:#aeb8c9; font-size:9px; font-weight:500 !important; text-overflow:ellipsis; white-space:nowrap }
+.track-row.active strong { color:#d5e0f5 }
+.track-row small { display:block; margin-top:5px; color:#505d71; font-size:6px; letter-spacing:.09em; white-space:nowrap }
+.track-row > b { color:#4d596c; font-family:"SFMono-Regular",Consolas,monospace; font-size:7px; font-weight:400 }
+.routing-panel { margin:22px 4px 0; padding:13px 9px; border-top:1px solid #242a32; border-bottom:1px solid #242a32; text-align:center }
+.routing-panel > span { display:block; margin-bottom:12px; text-align:left; color:#5b687b; font-size:7px; letter-spacing:.15em }
+.routing-panel > div { padding:7px 4px; color:#8692a5; background:#12161b; border:1px solid #242b34; border-radius:4px; font-size:7px }
+.routing-panel > i { display:block; height:16px; color:#3f4b5f; font-size:9px; font-style:normal; line-height:16px }
+.routing-panel > .master-node { color:#9cb4e7; background:#141c2b; border-color:#283c61 }
+.tracklist-footer { margin:18px 5px 0 }
+.tracklist-footer > span { display:block; color:#526075; font-size:7px; letter-spacing:.14em }
+.tracklist-footer strong { display:block; margin-top:7px; color:#929fb4; font-size:9px; font-weight:500 !important }
+.tracklist-footer small { display:block; margin-top:5px; color:#4f5c6e; font-size:7px }
+.transport-deck { height:58px; display:flex; align-items:center; gap:13px; margin-bottom:10px; padding:8px 12px; background:#0a0c0f; border:1px solid #282f39; border-radius:6px }
+#ace-transport-toggle { flex:0 0 auto; width:34px; height:34px; padding:0 0 2px; color:#dce7ff; background:#1c2943; border:1px solid #354d7c; border-radius:50%; font-size:13px; line-height:1; box-shadow:inset 0 1px 0 rgba(255,255,255,.05) }
+#ace-transport-toggle:hover { background:#263b64; border-color:#5275b7 }
+#ace-transport-toggle.playing { color:#a9c9ff; background:#243758 }
+.transport-time { min-width:137px }
+.transport-time > span { display:block; color:#c5d4ef; font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace; font-size:15px; font-variant-numeric:tabular-nums; letter-spacing:.02em }
+.transport-time small { display:block; margin-top:3px; color:#4d5a70; font-size:6px; letter-spacing:.14em }
+.monitor-label { display:flex; align-items:center; gap:7px; margin-left:auto; color:#5f6f86; font-size:7px; letter-spacing:.12em; white-space:nowrap }
+.monitor-label i { width:5px; height:5px; border-radius:50%; background:#6595ec; box-shadow:0 0 8px rgba(101,149,236,.6) }
+.waveform-shell { position:relative; height:210px; overflow:hidden; background:#090b0e; border:1px solid #29313c; border-bottom:0; border-radius:5px 5px 0 0 }
+#ace-waveform { display:block; width:100%; height:100%; cursor:crosshair; touch-action:none }
+.waveform-label { position:absolute; top:9px; left:10px; color:#445168; font-size:6px; letter-spacing:.13em; pointer-events:none }
+.waveform-shell + .track-heading { border-radius:0 0 5px 5px }
+.session-state.busy { color:#c6a66d; background:#1d1911; border-color:#3b3120 }
+.session-state.busy i { background:#e6b55f; box-shadow:0 0 8px rgba(230,181,95,.6); animation:aceEnginePulse 1.15s infinite }
+@keyframes aceEnginePulse { 50% { opacity:.35 } }
+.ace-inspector .tab-nav { margin-bottom:12px; padding:3px; gap:3px; background:#0b0d10; border:1px solid #252b34; border-radius:6px }
+.ace-inspector .tab-nav button { min-height:29px; padding:0 10px; color:#748095; background:transparent; border:0; border-radius:4px; font-size:9px; font-weight:500 }
+.ace-inspector .tab-nav button.selected { color:#d7e1f2; background:#1a202a; box-shadow:inset 0 0 0 1px #2c3543 }
+.ace-inspector .tabitem { padding:0; border:0; background:transparent }
+.ace-inspector #ace-lyrics textarea { height:178px !important }
+.inspector-hint { margin:9px 0 3px; padding:12px; background:#0c0f13; border:1px solid #252c35; border-radius:6px }
+.inspector-hint strong { display:block; margin-bottom:7px; color:#7789a6; font-size:7px; letter-spacing:.12em; font-weight:500 !important }
+.inspector-hint span { display:block; color:#5d6a7d; font-size:9px; line-height:1.65 }
+.ace-inspector #ace-compose { margin-top:11px }
+.ace-inspector #ace-fine-print { margin-top:4px }
+#ace-player { padding:8px 10px !important }
+#ace-player label > span { font-size:7px !important }
+#ace-player audio { height:32px }
+.ace-workspace #ace-plan { margin-top:4px }
+
+@media (max-width: 900px) {
+  .ace-tracklist { display:none !important }
+  .waveform-shell { height:180px }
+}
+
 @media (max-width: 760px) {
   .gradio-container { padding:8px !important }
   #ace-topbar .tagline, #ace-topbar .model, #ace-topbar .long, #ace-topbar .site-link { display:none }
@@ -614,7 +675,11 @@ gradio-app, .gradio-container { background:#08090b !important }
   .session-state { margin-left:auto; font-size:7px; padding:6px }
   .ace-pane { border-radius:9px !important; padding:13px !important }
   .timeline-ruler span:nth-child(2), .timeline-ruler span:nth-child(4) { visibility:hidden }
-  .track-heading > span { display:none }
+  .track-heading > span, .monitor-label { display:none }
+  .transport-deck { gap:10px; padding:8px 10px }
+  .transport-time > span { font-size:13px }
+  .waveform-shell { height:155px }
+  .ace-inspector .tab-nav button { padding:0 8px; font-size:8px }
 }
 """
 
@@ -625,6 +690,7 @@ HEAD = (
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">'
 )
+HEAD += "<script>\n" + (HERE / "studio_ui.js").read_text(encoding="utf-8") + "\n</script>"
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.blue,
     neutral_hue=gr.themes.colors.neutral,
@@ -693,6 +759,7 @@ EMBED_HOSTS = [
 # home it leaves out its header and Gradio's footer, and in a frame also the Hugging Face badge,
 # which sits outside Gradio's container in the frame's own document.
 LOOK = """() => {
+  if (window.aceStudioMount) window.aceStudioMount();
   const hosts = HOSTS;
   const allowed = (address) => {
     try {
@@ -775,66 +842,44 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
         '<div class="session-strip"><div class="session-name"><span class="session-icon">◆</span>'
         '<div><strong>Untitled Song Session</strong><small>GENERATIVE AUDIO WORKSTATION</small></div></div>'
         '<div class="session-format"><span>48 kHz</span><span>Stereo</span><span>MP3 + FLAC</span></div>'
-        '<div class="session-state"><i></i> ENGINE READY</div></div>',
+        '<div class="session-state" id="ace-engine-state"><i></i><span id="ace-engine-label">ENGINE READY</span></div></div>',
         elem_id="ace-topbar",
         padding=False,
     )
-    with gr.Row(equal_height=False):
-        with gr.Column(scale=4, min_width=300, elem_classes=["ace-pane", "ace-inspector"]):
-            gr.HTML('<div class="panel-heading"><span>TRACK DESIGN</span><h2>Creation Inspector</h2></div>')
-            caption = gr.Textbox(
-                label="Style Prompt",
-                value=first[0],
-                lines=4,
-                max_lines=4,
-                elem_id="ace-caption",
-                elem_classes="ace-cbox",
-                placeholder="Describe the genre, instruments, mood and vocal character…",
+    with gr.Row(equal_height=False, elem_id="ace-studio-grid"):
+        with gr.Column(scale=2, min_width=155, elem_classes=["ace-pane", "ace-tracklist"]):
+            gr.HTML(
+                '<div class="track-panel-heading"><span>TRACKS</span><b>03</b></div>'
+                '<div class="track-row active"><i class="track-color song"></i><div><strong>Generated Song</strong>'
+                '<small>STEREO AUDIO</small></div><b>01</b></div>'
+                '<div class="track-row"><i class="track-color reference"></i><div><strong>Reference Input</strong>'
+                '<small>MELODY + CHORDS</small></div><b>02</b></div>'
+                '<div class="track-row"><i class="track-color notation"></i><div><strong>Composition</strong>'
+                '<small>ABC NOTATION</small></div><b>03</b></div>'
+                '<div class="routing-panel"><span>SIGNAL FLOW</span><div>Conditioning</div><i>↓</i>'
+                '<div>Music Tokens</div><i>↓</i><div>Diffusion + Decode</div><i>↓</i>'
+                '<div class="master-node">Stereo Master</div></div>'
+                '<div class="tracklist-footer"><span>OUTPUT</span><strong>48 kHz · Stereo</strong>'
+                '<small>Streaming render enabled</small></div>'
             )
-            with gr.Row(elem_id="ace-chips"):
-                shuffle = gr.Button("Surprise me", size="sm", elem_id="ace-surprise", elem_classes="ace-chip")
-                language = gr.Dropdown(
-                    LANGUAGES,
-                    value="en",
-                    label="Example language",
-                    show_label=False,
-                    container=False,
-                    elem_id="ace-language",
-                )
-                tags = [gr.Button(tag, size="sm", elem_classes="ace-chip") for tag in TAGS]
-            lyrics = gr.Textbox(
-                label="Lyrics / Song Text",
-                value=first[1],
-                lines=12,
-                max_lines=12,
-                elem_id="ace-lyrics",
-                elem_classes="ace-cbox",
-                placeholder="Write lyrics here, or leave empty for an instrumental",
-            )
-            cover = gr.Audio(
-                label="Reference Audio · melody and chords (optional)",
-                sources=["upload"],
-                type="filepath",
-                elem_id="ace-cover",
-                elem_classes="ace-cbox",
-            )
-            with gr.Accordion("Session Parameters", open=False, elem_classes="ace-advanced"):
-                seconds = gr.Slider(30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Arrangement Length (seconds)")
-                seed = gr.Number(value=-1, precision=0, label="Generation Seed (−1: random)")
-                score = gr.Checkbox(value=False, label="Compose an ABC score before audio")
-            go = gr.Button("Generate Song", variant="primary", elem_id="ace-compose")
-        with gr.Column(scale=8, min_width=360, elem_classes=["ace-pane", "ace-song", "ace-workspace"]):
+        with gr.Column(scale=6, min_width=390, elem_classes=["ace-pane", "ace-song", "ace-workspace"]):
             gr.HTML(
                 '<div class="workspace-head"><div><span>ARRANGEMENT</span><h2>Generated Track</h2></div>'
                 '<div class="workspace-badge">LIVE STREAMING SESSION</div></div>'
+                '<div class="transport-deck"><button id="ace-transport-toggle" type="button" '
+                'aria-label="Play generated audio">▶</button><div class="transport-time">'
+                '<span id="ace-timecode">00:00:00:00</span><small>25 FPS · PLAYHEAD</small></div>'
+                '<div class="monitor-label"><i></i> MASTER MONITOR</div></div>'
                 '<div class="timeline-ruler"><span>00:00</span><span>00:30</span><span>01:00</span>'
                 '<span>01:30</span><span>02:00</span><span>04:00</span></div>'
+                '<div class="waveform-shell"><canvas id="ace-waveform" aria-label="Generated audio waveform"></canvas>'
+                '<div class="waveform-label">WAVEFORM · CLICK TO SEEK</div></div>'
                 '<div class="track-heading"><div><i></i><strong>ACE Music · Stereo Master</strong></div>'
                 '<span>48 kHz / 24-bit export</span></div>'
             )
             status = gr.Markdown(elem_id="ace-status")
             player = gr.Audio(
-                label="Transport · Generated Audio",
+                label="Monitoring · Stereo Output",
                 streaming=True,
                 autoplay=True,
                 interactive=False,
@@ -852,6 +897,54 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
             )
             with gr.Accordion("Score Editor · ABC notation", open=False, elem_classes="ace-advanced"):
                 abc = gr.Code(show_label=False, language=None, interactive=False, lines=12, max_lines=12)
+        with gr.Column(scale=4, min_width=290, elem_classes=["ace-pane", "ace-inspector"]):
+            gr.HTML('<div class="panel-heading"><span>TRACK DESIGN</span><h2>Creation Inspector</h2></div>')
+            with gr.Tabs():
+                with gr.Tab("Compose"):
+                    caption = gr.Textbox(
+                        label="Style Prompt",
+                        value=first[0],
+                        lines=4,
+                        max_lines=4,
+                        elem_id="ace-caption",
+                        elem_classes="ace-cbox",
+                        placeholder="Describe the genre, instruments, mood and vocal character…",
+                    )
+                    with gr.Row(elem_id="ace-chips"):
+                        shuffle = gr.Button("Surprise me", size="sm", elem_id="ace-surprise", elem_classes="ace-chip")
+                        language = gr.Dropdown(
+                            LANGUAGES,
+                            value="en",
+                            label="Example language",
+                            show_label=False,
+                            container=False,
+                            elem_id="ace-language",
+                        )
+                        tags = [gr.Button(tag, size="sm", elem_classes="ace-chip") for tag in TAGS]
+                    lyrics = gr.Textbox(
+                        label="Lyrics / Song Text",
+                        value=first[1],
+                        lines=10,
+                        max_lines=12,
+                        elem_id="ace-lyrics",
+                        elem_classes="ace-cbox",
+                        placeholder="Write lyrics here, or leave empty for an instrumental",
+                    )
+                with gr.Tab("Reference"):
+                    cover = gr.Audio(
+                        label="Reference Audio · melody and chords (optional)",
+                        sources=["upload"],
+                        type="filepath",
+                        elem_id="ace-cover",
+                        elem_classes="ace-cbox",
+                    )
+                    gr.HTML('<div class="inspector-hint"><strong>REFERENCE ARRANGEMENT</strong><span>Upload a song to preserve its melody and chords. Its duration sets the cover length, up to 240 seconds.</span></div>')
+                with gr.Tab("Session"):
+                    seconds = gr.Slider(30, LONGEST, value=DEFAULT_SECONDS, step=10, label="Arrangement Length (seconds)", elem_id="ace-duration")
+                    seed = gr.Number(value=-1, precision=0, label="Generation Seed (−1: random)")
+                    score = gr.Checkbox(value=False, label="Compose an ABC score before audio")
+                    gr.HTML('<div class="inspector-hint"><strong>RENDER NOTES</strong><span>Longer arrangements and score composition request more GPU time. A negative seed selects a new random seed.</span></div>')
+            go = gr.Button("Generate Song", variant="primary", elem_id="ace-compose")
             gr.Markdown(
                 "Reference audio preserves the uploaded song's melody and chords. "
                 "[SheetSage2](https://huggingface.co/m-a-p/SheetSage2) performs transcription; "
