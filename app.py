@@ -1166,11 +1166,9 @@ configure_zerogpu_quota(server, os.getenv("SPACE_HOST", ""), os.getenv("OAUTH_CL
 
 
 @server.get("/", response_class=HTMLResponse)
-def landing_page(request: Request, view: str = ""):
+def landing_page(view: str = ""):
     if view == "workflow":
-        query = request.url.query
-        suffix = "&" + query if query else ""
-        return RedirectResponse("/workflow/?ui=canvas" + suffix, status_code=307)
+        return RedirectResponse("/workflow/?ui=canvas", status_code=307)
     if view == "studio":
         return studio_page()
     return (HERE / "studio.html").read_text(encoding="utf-8")
