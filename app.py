@@ -31,7 +31,7 @@ from pathlib import Path
 import random
 import sys
 import tempfile
-from threading import Thread
+from threading import Lock, Thread
 import time
 
 # On ZeroGPU, spaces has to come before torch: it replaces CUDA outside decorated calls.
@@ -77,6 +77,14 @@ DEFAULT_SECONDS = 120
 # How long a cancelled song may take to stop: the language model checks at every token, the
 # audio models between windows.
 CANCEL_SECONDS = 30
+RUN_LOCK = Lock()
+ACTIVE_RUNS = set()
+CANCELLED_RUNS = set()
+
+
+def run_is_cancelled(run_id):
+    with RUN_LOCK:
+        return run_id in CANCELLED_RUNS
 
 
 def model_folder() -> Path:
@@ -413,15 +421,29 @@ def _as_media(path: str) -> dict:
 
 
 def _uploaded_cover(value):
-    """Allow only files uploaded through Gradio, never arbitrary server paths."""
+    """Normalize Gradio upload responses and allow only files inside its upload folder."""
     if not value:
         return None
-    requested = os.path.realpath(value)
+    from urllib.parse import unquote
+
+    requested = unquote(str(value))
+    if "/gradio_api/file=" in requested:
+        requested = requested.split("/gradio_api/file=", 1)[1]
     uploads = os.path.realpath(get_upload_folder())
-    if os.path.commonpath([requested, uploads]) != uploads:
-        log.warning("Rejected a reference-audio path outside Gradio's upload folder")
-        return None
-    return requested
+    candidates = [requested]
+    if not os.path.isabs(requested):
+        candidates.insert(0, os.path.join(uploads, requested.lstrip("/")))
+    elif not os.path.isfile(requested):
+        candidates.append(os.path.join(uploads, os.path.basename(requested)))
+    for candidate in candidates:
+        resolved = os.path.realpath(candidate)
+        if (
+            os.path.commonpath([resolved, uploads]) == uploads
+            and os.path.isfile(resolved)
+        ):
+            return resolved
+    log.warning("Rejected a reference-audio path outside Gradio's upload folder")
+    return None
 
 
 def _finish_song(caption, lyrics="", seconds=DEFAULT_SECONDS, seed=-1, score=False, cover=None):
@@ -1156,6 +1178,24 @@ def studio_example(language: str = "any"):
     return {"caption": caption_value, "lyrics": lyrics_value}
 
 
+@server.post("/studio/cancel/{run_id}")
+def cancel_studio_run(run_id: str):
+    """Ask an active stream to stop and wait briefly for its generator cleanup."""
+    if not run_id or len(run_id) > 100:
+        return {"stopped": False}
+    with RUN_LOCK:
+        CANCELLED_RUNS.add(run_id)
+    for _ in range(50):
+        with RUN_LOCK:
+            active = run_id in ACTIVE_RUNS
+        if not active:
+            break
+        time.sleep(0.2)
+    with RUN_LOCK:
+        active = run_id in ACTIVE_RUNS
+    return {"stopped": not active}
+
+
 @server.get("/workflow", response_class=HTMLResponse)
 def workflow_page():
     return (HERE / "workflow.html").read_text(encoding="utf-8")
@@ -1163,41 +1203,56 @@ def workflow_page():
 
 @server.api(name="studio_stream", concurrency_limit=1)
 def api_studio_stream(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS,
-                      seed: float = -1, score: bool = False, cover: str = ""):
+                      seed: float = -1, score: bool = False, cover: str = "", run_id: str = ""):
     """Stream JSON-safe stereo PCM and session events to the custom Studio."""
-    cover_path = _uploaded_cover(cover)
-    if cover and not cover_path:
-        raise gr.Error("Upload the reference audio through Gradio first.")
-    song = None
-    for chunk, status_text, plan_text, abc_text, _file, next_song in compose(
-        caption, lyrics, seconds, seed, score, cover_path
-    ):
-        if next_song:
-            song = next_song
-        payload = {
+    if run_id:
+        with RUN_LOCK:
+            ACTIVE_RUNS.add(run_id)
+    try:
+        if run_is_cancelled(run_id):
+            return
+        cover_path = _uploaded_cover(cover)
+        if cover and not cover_path:
+            raise gr.Error("Upload the reference audio through Gradio first.")
+        song = None
+        for chunk, status_text, plan_text, abc_text, _file, next_song in compose(
+            caption, lyrics, seconds, seed, score, cover_path
+        ):
+            if run_is_cancelled(run_id):
+                return
+            if next_song:
+                song = next_song
+            payload = {
+                "status": status_text,
+                "plan": plan_text,
+                "abc": abc_text,
+                "done": False,
+            }
+            if chunk is not None:
+                sample_rate, samples = chunk
+                pcm = np.ascontiguousarray(samples, dtype=np.int16)
+                payload.update(
+                    sample_rate=int(sample_rate),
+                    frames=int(len(pcm)),
+                    pcm_b64=base64.b64encode(pcm.tobytes()).decode("ascii"),
+                )
+            yield payload
+        if run_is_cancelled(run_id):
+            return
+        if not song:
+            raise gr.Error("The song ended without an audio master.")
+        paths, status_text = master(song)
+        yield {
             "status": status_text,
-            "plan": plan_text,
-            "abc": abc_text,
-            "done": False,
+            "done": True,
+            "mp3_url": _file_url(paths[0]),
+            "flac_url": _file_url(paths[1]),
         }
-        if chunk is not None:
-            sample_rate, samples = chunk
-            pcm = np.ascontiguousarray(samples, dtype=np.int16)
-            payload.update(
-                sample_rate=int(sample_rate),
-                frames=int(len(pcm)),
-                pcm_b64=base64.b64encode(pcm.tobytes()).decode("ascii"),
-            )
-        yield payload
-    if not song:
-        raise gr.Error("The song ended without an audio master.")
-    paths, status_text = master(song)
-    yield {
-        "status": status_text,
-        "done": True,
-        "mp3_url": _file_url(paths[0]),
-        "flac_url": _file_url(paths[1]),
-    }
+    finally:
+        if run_id:
+            with RUN_LOCK:
+                ACTIVE_RUNS.discard(run_id)
+                CANCELLED_RUNS.discard(run_id)
 
 
 @server.api(name="compose", concurrency_limit=1)
