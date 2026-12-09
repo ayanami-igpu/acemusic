@@ -1200,7 +1200,7 @@ def cancel_studio_run(run_id: str):
 
 @server.api(name="studio_stream", concurrency_limit=1)
 def api_studio_stream(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS,
-                      seed: float = -1, score: bool = False, cover: str = "", run_id: str = ""):
+                      seed: float = -1, score: bool = False, cover: str = "", run_id: str = "") -> dict:
     """Stream JSON-safe stereo PCM and session events to the custom Studio."""
     if run_id:
         with RUN_LOCK:
