@@ -334,9 +334,16 @@
     if (!next) return;
     const existing = state.tracks.find(track => track.id === next.id);
     if (existing) {
-      if (next.flac && existing.flac !== next.flac) {
-        existing.flac = next.flac;
+      let changed = false;
+      for (const key of ["flac", "duration", "seed"]) {
+        if (next[key] && existing[key] !== next[key]) {
+          existing[key] = next[key];
+          changed = true;
+        }
+      }
+      if (changed) {
         renderLibrary();
+        if (state.selectedTrack?.id === existing.id) updateArtwork(existing);
       }
       return;
     }
