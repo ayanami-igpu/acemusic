@@ -1166,9 +1166,11 @@ configure_zerogpu_quota(server, os.getenv("SPACE_HOST", ""), os.getenv("OAUTH_CL
 
 
 @server.get("/", response_class=HTMLResponse)
-def landing_page(view: str = ""):
+def landing_page(request: Request, view: str = ""):
     if view == "workflow":
-        return RedirectResponse("/workflow/?ui=canvas", status_code=307)
+        query = request.url.query
+        suffix = "&" + query if query else ""
+        return RedirectResponse("/workflow/?ui=canvas" + suffix, status_code=307)
     if view == "studio":
         return studio_page()
     return (HERE / "studio.html").read_text(encoding="utf-8")
@@ -1325,23 +1327,32 @@ gradio_utils.get_function_with_locals = _workflow_function_with_locals
 
 WORKFLOW_HEAD = """
 <style>
-body { padding-top:42px !important; }
-.ace-workflow-nav { position:fixed; z-index:1000000; top:0; left:0; right:0; height:42px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 14px; box-sizing:border-box; background:#0c0f14; border-bottom:1px solid #29303b; color:#dce5f2; font:11px Inter,system-ui,sans-serif; }
-.ace-workflow-nav strong { font-size:11px; font-weight:600; }
-.ace-workflow-nav div { display:flex; align-items:center; gap:6px; }
-.ace-workflow-nav a { padding:5px 9px; color:#aebbd0; background:#171d27; border:1px solid #2b3647; border-radius:5px; text-decoration:none; }
-.ace-workflow-nav a:hover { color:#fff; background:#222c3b; }
-.ace-workflow-nav .ace-quota-signin { color:#ffd166; border-color:#66501c; background:#2a2110; }
+.view-toggle { display:none !important; }
+.ace-wf-tabs { display:flex; align-items:center; gap:4px; padding:4px; margin-left:10px; background:#202124; border:1px solid #34363b; border-radius:11px; }
+.ace-wf-tabs a { padding:5px 15px; color:#a6a8ad; border-radius:7px; font-size:12px; font-weight:600; line-height:1.35; text-decoration:none; white-space:nowrap; }
+.ace-wf-tabs a:hover { color:#fff; background:#2b2d31; }
+.ace-wf-tabs a.active { color:#16171a; background:#f1f1f2; }
 </style>
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-  const nav = document.createElement('nav');
-  nav.className = 'ace-workflow-nav';
-  nav.setAttribute('aria-label', 'ACE Music navigation');
-  nav.innerHTML = '<strong>ACE Music Workflow</strong><div><a class="ace-quota-signin" href="/login/huggingface?_target_url=%2Fworkflow%2F%3Fui%3Dcanvas">Sign in for personal quota ↗</a><a href="/">Home</a><a href="/?view=studio">Studio</a></div>';
-  document.body.prepend(nav);
-  if (window.self !== window.top) nav.querySelector('.ace-quota-signin').remove();
-});
+(() => {
+  const query = new URLSearchParams(location.search);
+  if (!query.has('ui')) {
+    query.set('ui', 'canvas');
+    location.replace(location.pathname + '?' + query);
+    return;
+  }
+  query.delete('ui');
+  query.delete('view');
+  const rest = query.toString();
+  const home = rest ? '/?' + rest : '/';
+  const studio = rest ? '/?view=studio&' + rest : '/?view=studio';
+  const tabs = `<div class="ace-wf-tabs"><a href="${home}">Home</a><a href="${studio}">Studio</a><a class="active">Workflow</a></div>`;
+  new MutationObserver(() => {
+    const title = document.querySelector('.toolbar-left .name-text');
+    const host = title && (title.closest('.name-btn') || title);
+    if (host && !host.parentElement.querySelector(':scope > .ace-wf-tabs')) host.insertAdjacentHTML('afterend', tabs);
+  }).observe(document.documentElement, { childList:true, subtree:true });
+})();
 </script>
 """
 server = gr.mount_gradio_app(
