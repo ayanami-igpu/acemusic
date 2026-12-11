@@ -130,14 +130,8 @@ class AceMusicFlashDiT:
             config["tower"],
             bidirectional=True,
         )
-        # The trained model also stores two legacy input tables and unconditional text.
-        # The release always receives real music tokens and text with guidance scale one.
-        for key in (
-            "model.embeddings.code_embed.weight",
-            "model.embeddings.music_token_embed.weight",
-            "prompt_null_emb",
-            "lyrics_null_emb",
-        ):
+        # The empty-text embeddings serve guidance; generation here runs at guidance scale one.
+        for key in ("prompt_null_emb", "lyrics_null_emb"):
             tensors.pop(key)
         self.silence = tensors.pop("silence_latents")[0].to(self.device)
         state = {key.removeprefix("model."): value for key, value in tensors.items()}
@@ -327,7 +321,7 @@ class AceMusicFlashDiT:
         codes = torch.cat((codes, codes[-1:].expand(padded - frames)))
         if noise is None:
             rows = frames if full_context else WINDOW_FRAMES
-            # Both release backends replay the same saved session seed. Historical
+            # Both release backends replay the same saved session seed.
             # A saved run can supply its exact noise through the noise argument.
             if seed is None:
                 noise = torch.randn((rows, 128), device=device)[:frames]

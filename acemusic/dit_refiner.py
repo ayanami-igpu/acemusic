@@ -1,10 +1,15 @@
-"""Validate and fingerprint the optional fixed banks in a Flash DiT checkpoint."""
+"""Validate the refiner in a Flash DiT checkpoint and compute its digest."""
 
 import hashlib
 import json
 
+MISSING_REFINER = (
+    "The DiT weights have no refiner (layers 18-23); without it the audio sounds wrong. "
+    "Download the DiT weights again with `acemusic download`."
+)
 
-def bank_digest(path):
+
+def refiner_digest(path):
     """Read only the safetensors header and the 18 small buffers, in stable order."""
     with path.open("rb") as stream:
         size = int.from_bytes(stream.read(8), "little")
@@ -19,7 +24,7 @@ def bank_digest(path):
             if name.endswith(suffixes) or (name.startswith("model.transformer.layers.") and name.count(".") == 4)
         }
         if not found:
-            return None
+            raise ValueError(MISSING_REFINER)
         expected = {f"model.transformer.layers.{i}.{key}" for i in range(18, 24) for key in fields}
         if found != expected:
             raise ValueError("Incomplete or unexpected refiner buffers in DiT")

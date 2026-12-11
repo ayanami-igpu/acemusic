@@ -14,6 +14,7 @@ import mlx.nn as nn
 from mlx_lm.models import gated_delta
 from mlx_lm.models.qwen3_5 import DecoderLayer, TextModelArgs
 
+from ...dit_refiner import MISSING_REFINER
 from ...solver import ab3
 from ...timeline import WINDOW_FRAMES
 
@@ -38,7 +39,7 @@ def _gdn(layer, x, kernel):
     q = q.reshape(batch, time, layer.num_k_heads, layer.head_k_dim)
     k = k.reshape(q.shape)
     v = v.reshape(batch, time, layer.num_v_heads, layer.head_v_dim)
-    refiner_query = q  # The historical GDN writer used the post-convolution query before L2 normalization.
+    refiner_query = q  # The refiner reads the post-convolution query before L2 normalization.
     q = q * mx.rsqrt(mx.sum(q * q, axis=-1, keepdims=True) + 1e-6)
     k = k * mx.rsqrt(mx.sum(k * k, axis=-1, keepdims=True) + 1e-6)
     a = layer.in_proj_a(x).astype(mx.float32)
@@ -65,6 +66,8 @@ def _refiner_constants(weights, config, *, bidirectional):
     fields = ("refiner_key", "refiner_value", "refiner_scale")
     found = {key for key in weights if key.rsplit(".", 1)[-1] in fields}
     if not found:
+        if bidirectional:
+            raise ValueError(MISSING_REFINER)
         return {}
     expected = {f"layers.{i}.{name}" for i in range(18, 24) for name in fields}
     if not bidirectional or config["num_hidden_layers"] != 24 or config["hidden_size"] != 2048 or found != expected:
@@ -109,12 +112,12 @@ def _apply_refiner(output, query, constants, audio_start, mask):
     delta = mx.fast.scaled_dot_product_attention(q, key[None], value[None], scale=dim**-0.5)
     delta = delta.transpose(0, 2, 1, 3).reshape(batch, -1, heads * dim)
     audio = output[:, audio_start:]
-    marked = audio + (delta.astype(mx.float32) * scale).astype(audio.dtype)
+    refined = audio + (delta.astype(mx.float32) * scale).astype(audio.dtype)
     if mask is not None:
         # The same valid endpoint used by the reverse scan excludes streaming padding.
         valid = mx.isfinite(mask[..., audio_start:]).reshape(1, -1, 1)
-        marked = mx.where(valid, marked, audio)
-    return mx.concatenate((output[:, :audio_start], marked), axis=1)
+        refined = mx.where(valid, refined, audio)
+    return mx.concatenate((output[:, :audio_start], refined), axis=1)
 
 
 class Tower:
@@ -336,10 +339,10 @@ class AceMusicFlashDiT:
             axis=1,
         )
         codes = mx.array(ids + [ids[-1]] * (model_frames - frames))
-        music = self.weights["model.embeddings.hk_music_token_embed.weight"][codes].reshape(
+        music = self.weights["model.embeddings.ace_music_token_embed.weight"][codes].reshape(
             model_frames // self.patch, -1
         )
-        music = music @ self.weights["model.embeddings.hk_music_token_pair_proj.weight"].T
+        music = music @ self.weights["model.embeddings.ace_music_token_proj.weight"].T
         vocal = self.weights["model.vocal_ref_encoder.null_token"].reshape(1, -1)
         text = mx.concatenate((self._linear(prompt, "prompt_proj"), self._linear(lyric, "lyric_proj"), vocal))
         null = mx.concatenate(

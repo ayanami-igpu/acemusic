@@ -1,4 +1,4 @@
-"""Loop boundary shared by the PyTorch backends, matching the evaluated training adapter."""
+"""Loop boundary shared by the PyTorch backends."""
 
 
 def inject(state, decay, write, epsilon):

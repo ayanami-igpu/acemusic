@@ -35,7 +35,7 @@ _prefer_wheel_rocm()
 # These import torch, so they come after the library path is set above.
 from ...lm.loop_config import DraftCheckpoint, loop_depth  # noqa: E402
 from ...lm import contract  # noqa: E402
-from .. import checkpoint_bits  # noqa: E402
+from .. import checkpoint_scheme  # noqa: E402
 from ...lm.stages import LMStages, Paused, serve  # noqa: E402
 from .lm_plugin import AMD_ARCHITECTURE, NATIVE_ARCHITECTURE, enable_plugin  # noqa: E402
 
@@ -108,8 +108,12 @@ class AceMusicFlashLoopLM(LMStages):
         self.think_id = self.tokenizer.convert_tokens_to_ids("</think>")
         self.text_limit = self.tokenizer.convert_tokens_to_ids("<|endoftext|>")
         # Computation uses BF16 even when vLLM reads packed INT4/INT8 weight tensors.
-        bits = checkpoint_bits(checkpoint)
-        self.weight_precision = {4: "4-bit", 8: "8-bit", 16: "BF16"}.get(bits, "mixed")
+        # FP8 and MXFP8 store 8-bit weights too; their own names keep them apart from INT8,
+        # which is what a song's recorded precision is compared with before it is resumed.
+        scheme = checkpoint_scheme(checkpoint)
+        self.weight_precision = {"int4": "4-bit", "int8": "8-bit", "bf16": "BF16", "fp8": "FP8", "mxfp8": "MXFP8"}.get(
+            scheme, "mixed"
+        )
         architecture = NATIVE_ARCHITECTURE
         options = {}
         if current_platform.is_rocm():
@@ -330,7 +334,7 @@ class AceMusicFlashLoopLM(LMStages):
         self._draft_checkpoint.close()
 
     def sampling_params(self, stage, seed, remaining, *, history=0):
-        """Configure the distributions used to evaluate the released 128512 weights."""
+        """Configure the distributions used to evaluate the released weights."""
         chosen = self.sampling[stage]
         params = dict(
             seed=seed,

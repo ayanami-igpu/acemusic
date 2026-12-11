@@ -184,11 +184,11 @@ class FlowText2Music(nn.Module):
         self.flow_head = nn.Linear(hidden, 128)
         self.t_embed = TimestepEmbedding(hidden)
         self.embeddings = nn.Module()
-        for name in ("mask_embed", "time_embed", "hk_music_token_embed"):
+        for name in ("mask_embed", "time_embed", "ace_music_token_embed"):
             size, width = state[f"embeddings.{name}.weight"].shape
             setattr(self.embeddings, name, nn.Embedding(size, width))
-        music_width = self.embeddings.hk_music_token_embed.embedding_dim
-        self.embeddings.hk_music_token_pair_proj = nn.Linear(music_width, hidden, bias=False)
+        music_width = self.embeddings.ace_music_token_embed.embedding_dim
+        self.embeddings.ace_music_token_proj = nn.Linear(music_width, hidden, bias=False)
         self.vocal_ref_encoder = nn.Module()
         self.vocal_ref_encoder.null_token = nn.Parameter(torch.empty(1, 1, hidden))
 
@@ -208,7 +208,7 @@ class FlowText2Music(nn.Module):
         audio_4d_flat = torch.cat([target_emb, src_emb, mask_emb, time_emb], dim=-1)
         # These are the patch_size == 1 branches of the native patchifier and depatchifier.
         audio_h = F.linear(audio_4d_flat, self.proj_in.weight[:, :, 0], self.proj_in.bias)
-        music_h = self.embeddings.hk_music_token_pair_proj(self.embeddings.hk_music_token_embed(music_tokens))
+        music_h = self.embeddings.ace_music_token_proj(self.embeddings.ace_music_token_embed(music_tokens))
         audio_h = audio_h + music_h
 
         prompt_h = self.prompt_proj(prompt)

@@ -18,14 +18,8 @@ def usable_caption(value: Any) -> str | None:
 
 
 SYSTEM_PROMPT = "# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n"
-# v1.5 understanding rows: music tokens in, metadata/ABC/lyrics out.
-UNDERSTAND_SYSTEM_PROMPT = (
-    "# Instruction\nUnderstand the given musical conditions and describe the audio semantics accordingly:\n\n"
-)
 MUSIC_TOKEN_RATE_HZ = 25
 MUSIC_TOKEN_VOCAB = 32_768
-PROMPT_CONTRACT = "qwen35_hk32k_sft_cot_v1"
-LM_CONTRACT_ID = "qwen35_hk32k_raw_25hz_v1"
 UNCONDITIONAL_USER_PROMPT = "NO USER INPUT"
 MIN_AUTOMATIC_DURATION_SECONDS = 30
 MAX_DURATION_SECONDS = 600

@@ -53,7 +53,7 @@ class AceMusicFlashLoopLM(LMStages):
         metadata_checked = self.program.ready[-1] == "loop-checked"
         if expected_epsilon is not None and not metadata_checked:
             self.program.close()
-            raise RuntimeError("Update the acemusic-cpp package to load this jointly trained Loop 1–3 checkpoint.")
+            raise RuntimeError("Update the acemusic-cpp package to load this checkpoint.")
         precision = self.program.ready[2:-1] if metadata_checked else self.program.ready[2:]
         self.weight_precision = " ".join(precision)
         self.tokenizer = Tokenizer(self.program)

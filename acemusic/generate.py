@@ -3,7 +3,7 @@
 From the repository root in the MLX environment:
 
     python -m acemusic.generate --target MODEL --drafter DRAFT --dit DIT \
-        --decoder BRIDGE --caption "Instrumental piano trio" --out runs
+        --decoder DECODER --caption "Instrumental piano trio" --out runs
 
 Each run saves music.wav, the original stereo audio.f32 and streaming events in a
 separate session directory. Model process logs are printed to the terminal as they arrive and

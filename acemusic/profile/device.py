@@ -9,7 +9,7 @@ import platform
 import subprocess
 import sys
 
-from ..backend import checkpoint_bits, converted_drafter
+from ..backend import BITS_SCHEME, checkpoint_scheme, converted_drafter
 from ..backend.vllm_budget import budget as vllm_budget
 from ..host.logging_setup import get_logger
 from ..process import NO_WINDOW
@@ -282,7 +282,8 @@ def configuration(args, device, backend, bits):
             config.lm_backend = "vllm"
             targets = list(dict.fromkeys([config.target, args.models / (f"lm-int{bits}" if bits < 16 else "lm")]))
             config.target = next(
-                (p for p in targets if (p / "config.json").is_file() and checkpoint_bits(p) == bits), None
+                (p for p in targets if (p / "config.json").is_file() and checkpoint_scheme(p) == BITS_SCHEME[bits]),
+                None,
             )
             if config.target is None:
                 raise Unavailable(f"No installed {label} LM checkpoint in {', '.join(map(str, targets))}")
@@ -308,6 +309,27 @@ def configuration(args, device, backend, bits):
             # audio. The weights it needs are named at the end, like the other Python routes.
             config.lm_backend = "nanovllm"
             label = f"INT{bits}" if bits < 16 else "BF16"
+            # Prefer a checkpoint already packed at this width, the way the vLLM route above
+            # does. The captured-graph runtime reads a pack-quantized checkpoint at the width
+            # it was written with and refuses a --bits that repeats it, so without this the
+            # profile can only measure runtime packing of the bfloat16 release -- the slower
+            # of the two, which makes the row understate the machine. Sixteen bits keeps its
+            # explicit --bits: an unset width lets the runtime fall back to its four-bit
+            # default on a bfloat16 checkpoint.
+            packed = None
+            for candidate in dict.fromkeys([config.target, args.models / f"lm-int{bits}"]) if bits < 16 else ():
+                try:
+                    if (candidate / "config.json").is_file() and checkpoint_scheme(candidate) == BITS_SCHEME[bits]:
+                        packed = candidate
+                        break
+                except (OSError, ValueError):
+                    # A config.json this route cannot read is simply not a packed checkpoint:
+                    # the bfloat16 release stays the target and --bits packs it at runtime.
+                    continue
+            if packed is not None:
+                config.target = packed
+                config.bits = None
+                label = f"compressed-tensors INT{bits}"
         elif device["audio_environment"]["gpu"]:
             # Neither vLLM nor torch: llama.cpp samples the music tokens from the converted
             # GGUF and PyTorch renders the audio.

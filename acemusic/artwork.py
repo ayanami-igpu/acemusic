@@ -1,4 +1,4 @@
-"""Song covers drawn from the song itself: its seed and a fingerprint of its audio.
+"""Song covers drawn from the song itself: its seed and a hash of its audio envelope.
 
 The Rust service asks the model executor for a cover the first time a song needs one, unless the user
 uploaded an image; the executor draws it here and writes a PNG.
@@ -186,13 +186,13 @@ def cover_pixels(seed, audio, size=COVER_SIZE):
 
     One visual system for the whole library: a soft mesh gradient in a hand-picked
     palette, one clear figure taken from the audio in the palette's light colours, and
-    film grain. The seed and a fingerprint of the audio choose the palette and the
+    film grain. The seed and a hash of the audio envelope choose the palette and the
     figure, so two takes with the same seed still differ.
     """
     plain = np.random.default_rng(abs(int(seed or 0)))
     envelope, spectrogram, _ = _features(audio, plain)
-    fingerprint = zlib.crc32((envelope * 255).astype(np.uint8).tobytes()) if len(audio) else 0
-    rng = np.random.default_rng([abs(int(seed or 0)), fingerprint])
+    envelope_hash = zlib.crc32((envelope * 255).astype(np.uint8).tobytes()) if len(audio) else 0
+    rng = np.random.default_rng([abs(int(seed or 0)), envelope_hash])
     colours = _palette(rng)
     y, x = np.mgrid[-1 : 1 : size * 1j, -1 : 1 : size * 1j]
     ground = _ground(x, y, rng, colours)

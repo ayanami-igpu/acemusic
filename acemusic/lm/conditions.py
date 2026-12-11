@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 MUSIC_TOKEN_TASK_INSTRUCTION = "Generate audio semantic tokens based on the given conditions:"
-SFT_CAPTION_PROMPT = """# Instruction
+CAPTION_PROMPT = """# Instruction
 {}
 
 # Caption
@@ -17,7 +17,7 @@ SFT_CAPTION_PROMPT = """# Instruction
 # Metas
 {}<|endoftext|>
 """
-SFT_LYRIC_PROMPT = """# Languages
+LYRIC_PROMPT = """# Languages
 {}
 
 # Lyric
@@ -134,12 +134,12 @@ def format_condition(condition: Condition) -> tuple[str, str]:
         f"- keyscale: {_meta_text(condition.keyscale)}\n"
         f"- duration: {math.ceil(condition.duration_seconds)} seconds\n"
     )
-    prompt_text = SFT_CAPTION_PROMPT.format(
+    prompt_text = CAPTION_PROMPT.format(
         MUSIC_TOKEN_TASK_INSTRUCTION,
         condition.caption,
         metadata,
     )
-    lyric_text = SFT_LYRIC_PROMPT.format(
+    lyric_text = LYRIC_PROMPT.format(
         dit_language(condition.vocal_language, condition.lyrics),
         condition.lyrics,
     )

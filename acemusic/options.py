@@ -8,7 +8,7 @@ from .lm.contract import MAX_DURATION_SECONDS
 from .solver import default_steps
 
 
-# Language-model sampling per stage, as the released weights were evaluated. The window
+# Default language-model sampling per stage. The window
 # penalty multiplies (negative) or divides (positive) the logit of every token among the last
 # `window` tokens of the stage by `penalty` once per occurrence; window 0 turns it off.
 SAMPLING_DEFAULTS = {
@@ -113,7 +113,7 @@ def validate_options(values: dict) -> dict:
     if not 1 <= raw_steps <= 100 or not raw_steps.is_integer():
         raise ValueError("DiT steps must be an integer from 1 to 100")
     out["steps"] = int(raw_steps)
-    if values.get("flash_precision") in ("BF16", "8-bit", "4-bit"):
+    if values.get("flash_precision") in ("BF16", "8-bit", "4-bit", "FP8", "MXFP8"):
         out["flash_precision"] = values["flash_precision"]
     if values.get("fixed_window") is True:
         out["fixed_window"] = True

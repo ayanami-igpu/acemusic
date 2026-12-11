@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 
 def loop_depth():
-    """All jointly trained weights use two core visits unless launch selects one or three."""
+    """The weights use two core visits unless launch selects one or three."""
     value = os.environ.get("ACEMUSIC_LOOP_DEPTH", "2")
     if value not in ("1", "2", "3"):
         raise ValueError("ACEMUSIC_LOOP_DEPTH must be 1, 2 or 3")
@@ -16,7 +16,7 @@ def loop_depth():
 
 
 def ortho_epsilon(directory):
-    """Older weights use additive injection; jointly trained weights record the projection epsilon."""
+    """The projection epsilon of orthogonal injection, or None when the config selects additive injection."""
     path = Path(directory) / "config.json"
     config = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     if config.get("injection") != "orthoinj":

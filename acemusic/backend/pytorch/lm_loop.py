@@ -68,7 +68,7 @@ class AceLoopedQwen35ForConditionalGeneration(Qwen3_5ForConditionalGeneration):
             device=sample.device,
             generator=generator,
         ) / math.sqrt(width)
-        # Use the training adapter's initial identity projection and e^-1 decay.
+        # The loop state starts from an identity projection with e^-1 decay.
         # A fixed table keeps a position's random initial state stable across cache reuse.
         self.register_buffer("initial_state", state, persistent=False)
         self.register_buffer(

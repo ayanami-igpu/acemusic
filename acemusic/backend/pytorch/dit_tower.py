@@ -9,6 +9,8 @@ from torch import nn
 from transformers import Qwen3_5TextConfig
 from transformers.models.qwen3_5 import modeling_qwen3_5 as qwen
 
+from ...dit_refiner import MISSING_REFINER
+
 
 def _implementation(function):
     """The function a Transformers hub-kernel wrapper actually calls."""
@@ -39,7 +41,7 @@ def load_kernels(device):
 
 
 def _load_refiner_buffers(layers, state, bidirectional):
-    """Bind the complete refiner banks to the existing native layers."""
+    """Bind the complete refiner to the existing native layers."""
     fields = {
         "refiner_key": ((16, 2048), torch.bfloat16),
         "refiner_value": ((16, 2048), torch.bfloat16),
@@ -47,6 +49,8 @@ def _load_refiner_buffers(layers, state, bidirectional):
     }
     present = {key for key in state if key.rsplit(".", 1)[-1] in fields}
     if not present:
+        if bidirectional:
+            raise ValueError(MISSING_REFINER)
         return False
     expected = {f"layers.{i}.{name}" for i in range(18, 24) for name in fields}
     if not bidirectional or len(layers) != 24 or present != expected:

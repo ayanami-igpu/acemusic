@@ -10,7 +10,6 @@ from uuid import uuid4
 
 import numpy as np
 
-from .legacy_names import upgrade_event, upgrade_metadata
 from .options import validate_options
 from .timeline import FRAME_RATE, SAMPLE_RATE, SAMPLES_PER_FRAME, Timeline
 
@@ -90,21 +89,21 @@ class Session:
     def saved_metadata(cls, checkpoint_path: Path):
         """Read the history header without loading latent or PCM arrays."""
         with np.load(checkpoint_path, allow_pickle=False) as checkpoint:
-            return upgrade_metadata(json.loads(checkpoint["metadata"].item()))
+            return json.loads(checkpoint["metadata"].item())
 
     @classmethod
     def restore(cls, root: Path, key: str):
         """Load the most recently saved pause or completion point."""
         directory = root / key
         with np.load(directory / "state.npz", allow_pickle=False) as checkpoint:
-            saved = upgrade_metadata(json.loads(checkpoint["metadata"].item()))
+            saved = json.loads(checkpoint["metadata"].item())
             version = cls(root, saved["options"], key)
             version.state = saved["state"]
             version.timeline.latent = checkpoint["latent"]
             version.timeline.pending = checkpoint["pending"]
             # An uploaded song is audio only: no DiT latent stands behind it.
             if saved["committed"] and not len(version.timeline.latent) and not saved["options"].get("upload"):
-                # Legacy snapshots kept the first DiT result only in the worker output.
+                # Some snapshots keep the first DiT result only in the worker output.
                 if "first_packet_latent" in checkpoint:
                     prefix = checkpoint["first_packet_latent"]
                 else:
@@ -120,9 +119,7 @@ class Session:
         version.status = saved["status"]
         if version.status == "running":
             version.status = "paused"
-        version.events = [
-            upgrade_event(json.loads(line)) for line in (directory / "events.jsonl").read_text().splitlines()
-        ]
+        version.events = [json.loads(line) for line in (directory / "events.jsonl").read_text().splitlines()]
         if version.events:
             # Continue the timeline after restart without mixing in offline time.
             version.started = perf_counter() - version.events[-1]["elapsed"]

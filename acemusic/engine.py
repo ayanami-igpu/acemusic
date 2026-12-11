@@ -24,7 +24,6 @@ import numpy as np
 
 from .backend import add_model_arguments, worker_commands
 from .host.encoding import child_environment, utf8_streams
-from .legacy_names import upgrade_metadata
 from .host.logging_setup import configure, get_logger
 from .options import SAMPLING_DEFAULTS, validate_options
 from .pipeline import Pipeline
@@ -134,7 +133,7 @@ class Computation(Session):
             self.started = restored.started
             return
         with np.load(self.directory / filename, allow_pickle=False) as saved:
-            metadata = upgrade_metadata(json.loads(saved["metadata"].item()))
+            metadata = json.loads(saved["metadata"].item())
             self.state = metadata["state"]
             self.timeline.latent = saved["latent"]
             self.timeline.pending = saved["pending"]

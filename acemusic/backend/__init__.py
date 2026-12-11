@@ -37,15 +37,73 @@ def draft_length(value):
 MODEL_DIRECTORIES = {"target": "lm", "drafter": "drafter", "dit": "dit", "decoder": "decoder"}
 
 
-def checkpoint_bits(path):
-    """Stored weight width of a native or compressed-tensors vLLM checkpoint."""
-    config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+def checkpoint_scheme(path):
+    """How a vLLM checkpoint stores its weights: bf16, int4, int8, fp8, mxfp8, or None if mixed.
+
+    The width alone does not say it: the released lm-int8, lm-fp8 and lm-mxfp8 all store
+    8-bit weights, as integers in pack-quantized groups, as float8 per channel, and as
+    float8 in groups of 32 with a shared exponent (``format: mxfp8-quantized``).
+    """
+    config = json.loads((Path(path) / "config.json").read_text(encoding="utf-8"))
     quantization = config.get("quantization_config")
     if not quantization:
-        return 16
-    groups = quantization.get("config_groups", {}).values()
-    widths = {(group.get("weights") or {}).get("num_bits") for group in groups}
-    return widths.pop() if len(widths) == 1 else None
+        return "bf16"
+    schemes = set()
+    for group in quantization.get("config_groups", {}).values():
+        weights = group.get("weights") or {}
+        # compressed-tensors' QuantizationArgs default to integers when no type is written.
+        kind, bits = weights.get("type", "int"), weights.get("num_bits")
+        layout = group.get("format") or quantization.get("format") or ""
+        if kind == "int" and bits in (4, 8):
+            schemes.add(f"int{bits}")
+        elif kind == "float" and bits == 8:
+            schemes.add("mxfp8" if "mxfp8" in layout else "fp8")
+        else:
+            schemes.add(None)
+    return schemes.pop() if len(schemes) == 1 else None
+
+
+# What --bits asks of a vLLM checkpoint. FP8 and MXFP8 are also 8 bits but another format,
+# chosen with the service's --precision or a --target, never by --bits 8.
+BITS_SCHEME = {4: "int4", 8: "int8", 16: "bf16"}
+SCHEME_LABEL = {"bf16": "BF16", "int4": "INT4", "int8": "INT8", "fp8": "FP8", "mxfp8": "MXFP8"}
+
+
+def vllm_checkpoint(models, target, bits):
+    """The language model directory the vLLM worker loads for ``--bits``.
+
+    vLLM does not quantize as it loads: it reads the packed tensors a compressed-tensors
+    checkpoint stores, so a width is a choice of directory. ``--target`` is used when it
+    holds that width, otherwise ``MODELS/lm-int{bits}`` (``MODELS/lm`` for 16), the names
+    ``src/tools/quantize_lm.py`` and the desktop setup write. The profile makes the same choice.
+    """
+    wanted = BITS_SCHEME[bits]
+    default = models / ("lm" if bits == 16 else f"lm-int{bits}")
+    if target is not None:
+        # A folder the user named is loaded or refused, never swapped for another one.
+        target = Path(target)
+        if not (target / "config.json").is_file():
+            raise ValueError(f"--target {target} has no config.json")
+        found = checkpoint_scheme(target)
+        if found != wanted:
+            raise ValueError(
+                f"--bits {bits} asks for a {SCHEME_LABEL[wanted]} language model, but --target {target} "
+                f"is {SCHEME_LABEL.get(found, 'a mixed-precision checkpoint')}; drop --bits to load it as it is"
+            )
+        return target
+    if (default / "config.json").is_file() and checkpoint_scheme(default) == wanted:
+        return default
+    hint = (
+        ""
+        if bits == 16
+        else f"; write one with `python src/tools/quantize_lm.py --source {models / 'lm'} "
+        f"--out {default} --bits {bits}` in the vLLM environment"
+    )
+    raise ValueError(
+        f"--bits {bits} with the vLLM language model needs a {SCHEME_LABEL[wanted]} checkpoint in "
+        f"{default}, and none was found{hint}, or pass one with --target. "
+        "FP8 and MXFP8 checkpoints are chosen with --target (or the service's --precision), not --bits"
+    )
 
 
 def converted(gguf, name):
@@ -195,6 +253,9 @@ def worker_commands(args):
         )
     # The C++ audio programs bring the C++ language model unless --lm-backend names another.
     lm = args.lm_backend or language_model_default(audio, apple, args.ar_python)
+    if lm == "vllm" and args.bits is not None:
+        # vLLM reads the width a checkpoint was written with, so --bits picks the directory.
+        args.target = vllm_checkpoint(args.models, args.target, args.bits)
     # Converted models: src/cpp/convert writes them into MODELS/gguf.
     gguf = args.models / "gguf"
     for name, directory in MODEL_DIRECTORIES.items():
@@ -255,7 +316,10 @@ def worker_commands(args):
     elif lm == "transformers":
         # The portable baseline: stock Transformers on whatever device it selects.
         if args.bits not in (None, 16):
-            raise ValueError("--bits selects MLX quantization; the Transformers baseline runs BF16")
+            raise ValueError(
+                "--bits is not supported by the Transformers baseline, which runs BF16; "
+                "use --lm-backend vllm, nanovllm, cpp or mlx for a quantized language model"
+            )
         lm_worker = [
             args.ar_python,
             "-m",
@@ -290,8 +354,7 @@ def worker_commands(args):
         if args.lm_device:
             lm_worker.extend(["--device", args.lm_device])
     else:
-        if args.bits not in (None, 16):
-            raise ValueError("--bits selects MLX quantization; the native vLLM worker uses BF16")
+        # --bits was resolved to a checkpoint directory above; the worker takes no width.
         lm_worker = [
             args.ar_python,
             "-m",
@@ -320,11 +383,9 @@ def worker_commands(args):
         ]
         source = Path(args.dit) / "weights.safetensors"
         if source.is_file():
-            from ..dit_banks import bank_digest
+            from ..dit_refiner import refiner_digest
 
-            fingerprint = bank_digest(source)
-            if fingerprint:
-                audio_worker.extend(["--expected-bank", fingerprint])
+            audio_worker.extend(["--expected-refiner", refiner_digest(source)])
     elif audio == "mlx":
         audio_worker = [
             "env",
@@ -410,7 +471,10 @@ def add_model_arguments(parser):
         choices=(4, 8, 16),
         help="LM weight precision (default: 4; cpp loads the smallest converted GGUF, "
         "16 = F16, 8 = Q8_0, 4 = Q4_K_M; nanovllm packs to 4 bits as it loads "
-        "and accepts 8 or 16 as well)",
+        "and accepts 8 or 16 as well; vllm loads the compressed-tensors checkpoint "
+        "of that width, --target or MODELS/lm-int4 / lm-int8 (FP8 and MXFP8 through "
+        "--target), and BF16 without it; "
+        "transformers runs BF16 only)",
     )
     parser.add_argument(
         "--draft-text",
