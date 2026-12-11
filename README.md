@@ -1,63 +1,54 @@
 ---
-title: ACE Music V1 Flash
-emoji: 🎵
-colorFrom: blue
-colorTo: gray
+title: ACE Jam
+emoji: 🎧
+colorFrom: purple
+colorTo: pink
 sdk: gradio
 sdk_version: 6.33.0
 python_version: "3.12"
 app_file: app.py
 pinned: false
-short_description: Full songs from a description and lyrics, streamed live
+short_description: Pick a vibe, get a full song — streamed live
 models:
   - ACE-Music/ACE-Music-V1-Flash
-  - m-a-p/SheetSage2
-  - m-a-p/MERT-v2-FullSong
 tags:
-  - ml-intern
+  - music
+  - text-to-music
 ---
 
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 2em"><a href="https://hf.co/chat?mode=ml-intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-lg.svg" alt="Built with ML Intern" style="margin:0"></a><a href="https://hf.co/chat?mode=ml-intern&prompt=Enable%20ZeroGPU%20for%20akhaliq%2Fflash-demo" style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border:1.5px solid #eee;border-radius:16px;background:#f9fbfc;color:#c2410c;font-weight:600;font-size:14px;text-decoration:none">Enable ZeroGPU ›</a><a href="https://hf.co/chat?mode=ml-intern&prompt=Help%20me%20configure%20HF_TOKEN%20for%20akhaliq%2Fflash-demo" style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border:1.5px solid #eee;border-radius:16px;background:#f9fbfc;color:#c2410c;font-weight:600;font-size:14px;text-decoration:none">Add model token ›</a></div>
+# ACE Jam
 
-# ACE Music V1 Flash
+Make a song in a few taps. Pick a **genre**, a **mood**, a few **instruments**, the **vocals** and a **length** — or just type an idea. An LLM writes the title, the style description and the lyrics, then [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) produces the song, which you hear while the rest is still being made. Download the MP3 at the end, and share it with the community feed.
 
-Write a description of the music and, if you like, the lyrics. The model plans the song, can write a musical score (ABC), then writes the music; you hear it while the rest is still being made, and download the whole song as MP3 or FLAC at the end.
+## How it works
 
-## Studio + Workflow
+| Step | Where | What |
+| --- | --- | --- |
+| `write_song` | CPU, [HF inference router](https://huggingface.co/docs/inference-providers) | The visitor's picks become `{title, caption, lyrics}` (lyrics the visitor wrote are kept). Without `HF_TOKEN` the brief is used as the caption. |
+| `make_song` | ZeroGPU | ACE-Music-V1-Flash plans and writes the song; the DiT and decoder render it window by window and the PCM streams to the page over SSE (Web Audio). The MP3 is mastered on the CPU afterwards. |
+| `community` | CPU | Shared songs, read once from the bucket and kept in memory. |
 
-- **`/` — Landing:** an ACE Music-inspired spectral hero and glass composer. Add a description, lyrics, or an uploaded/recorded reference, then continue into the live Studio.
-- **`/studio` — Streaming Studio:** a bespoke HTML/CSS/JavaScript application served directly by Gradio Server, with no mounted Gradio components. Its `studio_stream` v2 API sends status, plan, ABC and base64 stereo PCM over SSE; Web Audio schedules the chunks for live playback. It includes advanced settings, cooperative cancellation, real browser-session history, search, reference upload/recording, plan/score views, and MP3/FLAC downloads.
-- **`/workflow` — Workflow canvas:** a starter description + lyrics → ACE Music → song graph using the reusable `ace_music_compose` operator. Workflow returns the finished MP3.
-- **API:** the Gradio Server also exposes `compose` for final MP3/FLAC output. All interfaces consume the same `compose` generator and `master` post-processing path.
+The page is a single `index.html` served by `gr.Server`; the `acemusic/` runtime and `runner.py` are the official Flash implementation, unchanged.
 
-**Covers**: upload a song and the new one keeps its melody and chords. [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) transcribes the song into a score, the model plans the cover from your description and follows that score, and the cover is as long as the original (up to 240 s). SheetSage2's weights are CC BY-NC 4.0: covers are for non-commercial use.
+## Community bucket
 
-This Space runs on ZeroGPU. The language model runs on the captured-graph PyTorch runtime at 4 bits, and the DiT and the audio decoder in PyTorch, all in the Space's process. SheetSage2 needs Transformers 4.45, so it runs in a small environment of its own (created at start-up) through the service's own runner, `acemusic/cover/sheetsage2_runner.py`. The service and the desktop app run the same models; see the [repository](https://github.com/ACE-Music/ACE-Music-V1-Flash) for local installs, vLLM and the full web page.
+Shared songs go to `/data/songs/<id>/{song.mp3, meta.json}` and are served at `/songs/<id>.mp3`. Mount a [Storage Bucket](https://huggingface.co/docs/hub/storage-buckets) as a volume at `/data` in the Space settings. Without a writable `/data`, songs are kept in `./songs` (lost on restart).
 
 ## Settings
 
 | Variable | Default | |
 | --- | --- | --- |
-| `HF_TOKEN` (secret) | | A token that can read the model repository while it is private |
-| `ACEMUSIC_REPOSITORY` | `ACE-Music/ACE-Music-V1-Flash` | The model repository |
-| `ACEMUSIC_LM` | `lm-int4` | The language model folder: `lm`, `lm-int8` or `lm-int4` |
-| `ACEMUSIC_LM_BACKEND` | `nanovllm` | `nanovllm`, or `transformers` for the portable baseline |
-| `ACEMUSIC_MODELS` | | A local folder with the models, instead of downloading them |
-| `ACEMUSIC_SHEETSAGE2` | | A local folder with `SheetSage2/` and `MERT-v2-FullSong/`, instead of downloading them |
-| `ACEMUSIC_EMBED_HOSTS` | `acemusic.ai` | Comma-separated sites (with their subdomains) whose pages embed this one without its header, footer and badge |
+| `HF_TOKEN` (secret) | | Inference router (lyrics), and the model while it is private |
+| `ACEJAM_LLM` | `openai/gpt-oss-120b:groq` | The router model that writes the lyrics |
+| `ACEJAM_SONGS_DIR` | `/data/songs` | Where shared songs are written |
+| `ACEMUSIC_LM` | `lm-int4` | `lm`, `lm-int8` or `lm-int4` |
+| `ACEMUSIC_LM_BACKEND` | `nanovllm` | or `transformers` |
+| `ACEMUSIC_MODELS` | | A local folder with the models instead of the Hub cache |
 
-## Embedding
+## Local development
 
-acemusic.ai's demo page embeds this one, as an iframe or a Gradio web component:
+The page can be worked on without a GPU: `ACEJAM_FAKE=1` streams a synthesized placeholder song through the same API.
 
-```html
-<iframe src="https://akhaliq-flash-demo.hf.space/" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
+```bash
+ACEJAM_FAKE=1 python app.py
 ```
-
-Embedded by a page of `ACEMUSIC_EMBED_HOSTS`, it leaves out its header with the link to acemusic.ai, Gradio's footer and, in a frame, the badge Hugging Face adds to a Space opened at its own address. It tells from the frame's parent (`location.ancestorOrigins`, or the referrer in a browser without it) or, as a web component, from the page it runs in. Embedded by any other site, and on huggingface.co, it shows all of them. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
-
-ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
-
-The custom Server/Studio/Workflow integration lives in `app.py`, `studio.html`, `studio_pro.html`, `workflow.html`, and `workflow.json`. The underlying `acemusic/` runtime is from the official Flash implementation.
-
-Compatibility note: the published runtime has no forward pass for 18 `refiner_*` tensors in the current DiT checkpoint. `acemusic/backend/pytorch/dit.py` ignores exactly those known keys with a warning and retains strict loading for every other tensor.
