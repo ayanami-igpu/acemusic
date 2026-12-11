@@ -73,7 +73,7 @@ if ON_SPACE:
     os.environ.setdefault("ACEMUSIC_COMPILE", "0")
 # A Space visitor's song is capped so that one call fits the GPU time it asks for.
 LONGEST = 240
-DEFAULT_SECONDS = 120
+DEFAULT_SECONDS = 60
 # How long a cancelled song may take to stop: the language model checks at every token, the
 # audio models between windows.
 CANCEL_SECONDS = 30
