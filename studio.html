@@ -26,13 +26,8 @@
   .nav { display:flex; align-items:center; gap:30px; font-size:12px; color:rgba(255,255,255,.75) }
   .nav a:hover { color:#fff }
   .nav .canvas-link { color:#a9baff }
-  .actions { margin-left:auto; display:flex; gap:12px; align-items:center; font-size:12px }
   .login { border:1px solid rgba(255,255,255,.22); border-radius:18px; padding:7px 15px }
   .signup { background:#fff; color:#111; border-radius:18px; padding:8px 16px; font-weight:550 }
-  .build-own { padding:6px 14px; color:#c9d6ff; background:rgba(255,255,255,.06); border:1.5px solid rgba(255,255,255,.16); border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap }
-  .build-own:hover { background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.3) }
-  .ml-badge { display:inline-flex; align-items:center }
-  .ml-badge img { display:block; height:26px; border-radius:4px }
   .hero { min-height:calc(100vh - 66px); position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; padding:clamp(110px,17vh,180px) 20px 80px; overflow:hidden }
   #spectrum { position:absolute; inset:0; width:100%; height:100%; z-index:-3 }
   .hero:before { content:""; position:absolute; inset:0; z-index:-2; background:linear-gradient(#030304 0%,transparent 22%,transparent 68%,rgba(3,3,4,.45) 100%); pointer-events:none }
@@ -64,12 +59,10 @@
   .view-links { display:flex; gap:18px; margin-top:24px; font-size:11px; color:rgba(255,255,255,.55) }
   .view-links a:hover { color:#fff }
   .view-links span { color:#94abff }
-  .site-link { padding:6px 14px; color:#fff; border:1px solid rgba(255,255,255,.22); border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap }
-  .site-link:hover { background:rgba(255,255,255,.1) }
   .site-notice { margin-top:22px; display:flex; align-items:center; gap:10px; padding:9px 9px 9px 16px; border:1px solid rgba(141,166,255,.3); border-radius:999px; background:rgba(41,80,255,.12); color:rgba(255,255,255,.78); font-size:12px; text-align:left }
   .site-notice a { flex:0 0 auto; padding:6px 13px; border-radius:999px; background:var(--blue); color:#fff; font-weight:600 }
   .site-notice a:hover { background:#4872ff }
-  .at-home .site-link, .at-home .site-notice { display:none }
+  .at-home .site-notice { display:none }
   #file-input { display:none }
   .view-page { position:fixed; inset:66px 0 0; z-index:15; background:#08090b }
   .view-page[hidden], .hero[hidden] { display:none !important }
@@ -82,12 +75,8 @@
     .brand { font-size:17px }
     .brand small,.nav a:not(.canvas-link),.login { display:none }
     .nav { margin-left:auto; gap:12px }
-    .actions { margin-left:0 }
-    .signup { padding:7px 11px; font-size:10px }
-    .build-own,.site-link { display:none }
-    .ml-badge { display:none }
-    .ml-badge img { height:23px }
-    .hero { min-height:calc(100vh - 58px); padding-top:100px }
+      .signup { padding:7px 11px; font-size:10px }
+          .hero { min-height:calc(100vh - 58px); padding-top:100px }
     .view-page { inset:58px 0 0 }
     h1 { font-size:42px }
     .subtitle { max-width:360px }
@@ -103,7 +92,6 @@
 <header class="topbar">
   <a class="brand" href="https://acemusic.ai/" target="_blank" rel="noopener" title="acemusic.ai"><span>ACE Music</span><small>V1 FLASH</small></a>
   <nav class="view-switch" aria-label="Switch application view"><a class="active" href="/">Home</a><a href="/studio">Studio</a><a href="/workflow/?ui=canvas">Workflow</a></nav>
-  <div class="actions"><a class="site-link" href="https://acemusic.ai/" target="_blank" rel="noopener">acemusic.ai ↗</a><a class="build-own" href="https://hf.co/chat?mode=ml-intern&prompt=Build%20a%20professional%20AI%20music%20studio%20like%20ACE%20Music%20V1%20Flash%20on%20ZeroGPU" target="_blank" rel="noopener" title="Build your own app like this with ML Intern">Build your own app ↗</a><a class="ml-badge" href="https://hf.co/chat?mode=ml-intern" target="_blank" rel="noopener" title="Built with ML Intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-sm.svg" alt="Built with ML Intern"></a></div>
 </header>
 <main id="home-view" class="hero">
   <canvas id="spectrum" aria-hidden="true"></canvas>
