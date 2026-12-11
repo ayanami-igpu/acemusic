@@ -274,7 +274,7 @@ def gpu_seconds(caption, lyrics, seconds, seed, score, cover=None, *_):
 def gpu(function):
     if spaces is None:
         return function
-    return spaces.GPU(duration=gpu_seconds)(function)
+    return spaces.GPU(size="xlarge", duration=gpu_seconds)(function)
 
 
 def describe(metadata):
