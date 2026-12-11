@@ -19,3 +19,4 @@ py3langid>=0.3,<0.4
 huggingface_hub
 spaces
 httpx  # lyrics: the Hugging Face inference router
+mcp>=1.21.0,<2.0.0  # the Space as an MCP server for agents (gradio[mcp])

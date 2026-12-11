@@ -27,6 +27,9 @@ Make a song in a few taps. Pick a **genre**, a **mood**, a few **instruments**, 
 | `write_song` | CPU, [HF inference router](https://huggingface.co/docs/inference-providers) | The visitor's picks become `{title, caption, lyrics}` (lyrics the visitor wrote are kept). Without `HF_TOKEN` the brief is used as the caption. |
 | `make_song` | ZeroGPU | ACE-Music-V1-Flash plans and writes the song; the DiT and decoder render it window by window and the PCM streams to the page over SSE (Web Audio). The MP3 is mastered on the CPU afterwards. |
 | `community` | CPU | Shared songs, read once from the bucket and kept in memory. |
+| `create_song` | ZeroGPU | One call for agents: description → lyrics + song → MP3 link. |
+
+The Space is also an **MCP server** at `/gradio_api/mcp/`, with two tools: `create_song` and `community`.
 
 The page is a single `index.html` served by `gr.Server`; the `acemusic/` runtime and `runner.py` are the official Flash implementation, unchanged.
 

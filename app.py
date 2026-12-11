@@ -69,7 +69,7 @@ if os.environ.get("SPACE_ID"):
     os.environ.setdefault("ACEMUSIC_COMPILE", "0")
 
 LONGEST = 180
-DEFAULT_SECONDS = 60
+DEFAULT_SECONDS = 30
 CANCEL_SECONDS = 30
 # validate_options caps caption + lyrics at 4096 characters.
 TEXT_BUDGET = 4000
@@ -460,7 +460,7 @@ def write_song(brief: str, instrumental: bool = False, language: str = "en",
     return {"title": title, "caption": caption, "lyrics": words}
 
 
-@app.api(name="make_song", concurrency_limit=1)
+@app.api(name="make_song", concurrency_limit=1, concurrency_id="gpu")
 def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, seed: float = -1,
               title: str = "", tags: str = "", community: bool = True, run_id: str = "") -> dict:
     """Stream the song as base64 int16 stereo PCM, then give the MP3 (and its community entry)."""
@@ -509,12 +509,66 @@ def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, 
                 CANCELLED_RUNS.discard(run_id)
 
 
+# The page's own endpoints stay callable but are not offered to agents as MCP tools: Gradio's MCP
+# server lists only functions whose _mcp_type is unset or "tool".
+write_song._mcp_type = make_song._mcp_type = "page"
+
+
+def public_url(path: str) -> str:
+    """An absolute URL for agents, which do not know the Space's address."""
+    host = (os.environ.get("SPACE_HOST") or "").split(",")[0].strip()
+    return f"https://{host}{path}" if host else path
+
+
+@app.api(name="create_song", concurrency_limit=1, concurrency_id="gpu", time_limit=600)
+def create_song(description: str, vocals: str = "female", language: str = "en",
+                seconds: float = DEFAULT_SECONDS, lyrics: str = "", share: bool = False) -> dict:
+    """Create a full song from a plain-language description: writes the title and lyrics, then
+    produces the music with ACE-Music-V1-Flash and returns a link to the MP3.
+
+    Args:
+        description: What the song should sound like: genre, mood, instruments, story. E.g. "epic chiptune boss fight with 8-bit leads and heavy drums".
+        vocals: "female", "male", "duet" or "none" for an instrumental.
+        language: Language of the sung lyrics, as a two-letter code (en, fr, es, de, it, pt, ja, ko, zh).
+        seconds: Length of the song in seconds, from 10 to 180.
+        lyrics: Optional lyrics to sing, with section tags like [Verse] and [Chorus]. Written for you when empty.
+        share: Also publish the song to the public community feed of this Space.
+
+    Returns:
+        A dict with title, lyrics, plan (tempo and key), seconds and mp3_url.
+    """
+    voices = {"female": "female lead vocals", "male": "male lead vocals",
+              "duet": "male and female duet vocals", "none": "instrumental, no vocals"}
+    vocals = vocals if vocals in voices else "female"
+    instrumental = vocals == "none"
+    brief = f"{clean(description, 1200)}\nVocals: {voices[vocals]}."
+    song = write_song(brief, instrumental, language, seconds, lyrics)
+    result = None
+    for update in make_song(song["caption"], song["lyrics"], seconds, -1, song["title"],
+                            "Agent", share, ""):
+        result = update
+    if not result or not result.get("done"):
+        raise gr.Error("The song did not finish.")
+    shared = result.get("community")
+    return {
+        "title": song["title"],
+        "lyrics": song["lyrics"],
+        "plan": result.get("plan", ""),
+        "seconds": round(result.get("seconds", 0), 1),
+        "mp3_url": public_url(shared["audio_url"] if shared else result["mp3_url"]),
+    }
+
+
 @app.api(name="community", concurrency_limit=8)
 def community(limit: float = 48) -> list:
-    """The latest shared songs, newest first."""
+    """List the latest songs shared to the ACE Jam community feed, newest first.
+
+    Args:
+        limit: How many songs to return, at most 120.
+    """
     with FEED_LOCK:
         return FEED[: max(1, min(int(limit), 120))]
 
 
 if __name__ == "__main__":
-    app.launch(ssr_mode=False, show_error=True)
+    app.launch(ssr_mode=False, show_error=True, mcp_server=True)
