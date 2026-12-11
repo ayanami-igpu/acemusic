@@ -1,4 +1,4 @@
-"""ACE Jam — a simple, visual song maker on ACE-Music-V1-Flash.
+"""ACE-Music V1 Flash — a simple song maker on the open-source ACE-Music-V1-Flash model.
 
 The visitor picks a genre, a mood, instruments and a voice (or types an idea); an LLM on the
 Hugging Face router turns that into a title, a style description and lyrics; ACE-Music-V1-Flash
@@ -343,7 +343,7 @@ def fallback_song(brief: str, instrumental: bool, seconds: float) -> dict:
     """Without the LLM: the brief as the caption and bare section tags."""
     sections = re.findall(r"\[[^\]]+\]", structure_for(seconds))
     return {
-        "title": "Untitled Jam",
+        "title": "Untitled",
         "caption": brief,
         "lyrics": "\n\n".join(sections) if instrumental else "",
     }
@@ -404,7 +404,7 @@ def cancelled(run_id):
         return run_id in CANCELLED_RUNS
 
 
-app = gr.Server(title="ACE Jam")
+app = gr.Server(title="ACE-Music V1 Flash")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -454,7 +454,7 @@ def write_song(brief: str, instrumental: bool = False, language: str = "en",
     except Exception as error:
         log.warning("lyrics LLM failed, using the brief as is: {}", error)
         song = fallback_song(brief, instrumental, seconds)
-    title = clean(song.get("title"), 80).strip("\"'") or "Untitled Jam"
+    title = clean(song.get("title"), 80).strip("\"'") or "Untitled"
     caption = clean(song.get("caption"), 1200) or brief
     words = own or clean(song.get("lyrics"), TEXT_BUDGET - len(caption))
     return {"title": title, "caption": caption, "lyrics": words}
@@ -494,7 +494,7 @@ def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, 
         result = {"status": "Done", "plan": plan, "done": True, "mp3_url": file_url(mp3), "seconds": length}
         if community:
             try:
-                meta = share(mp3, {"title": clean(title, 80) or "Untitled Jam", "caption": caption,
+                meta = share(mp3, {"title": clean(title, 80) or "Untitled", "caption": caption,
                                    "lyrics": lyrics, "tags": clean(tags, 200), "plan": plan,
                                    "duration": round(length, 1)})
                 if meta:
@@ -561,7 +561,7 @@ def create_song(description: str, vocals: str = "female", language: str = "en",
 
 @app.api(name="community", concurrency_limit=8)
 def community(limit: float = 48) -> list:
-    """List the latest songs shared to the ACE Jam community feed, newest first.
+    """List the latest songs shared to the community feed of this Space, newest first.
 
     Args:
         limit: How many songs to return, at most 120.

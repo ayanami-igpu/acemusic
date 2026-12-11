@@ -1,5 +1,5 @@
 ---
-title: ACE Jam
+title: ACE-Music V1 Flash
 emoji: 🎧
 colorFrom: purple
 colorTo: pink
@@ -8,7 +8,7 @@ sdk_version: 6.33.0
 python_version: "3.12"
 app_file: app.py
 pinned: false
-short_description: Pick a vibe, get a full song — streamed live
+short_description: Try the best open-source music model in the world
 models:
   - ACE-Music/ACE-Music-V1-Flash
 tags:
@@ -16,7 +16,7 @@ tags:
   - text-to-music
 ---
 
-# ACE Jam
+# ACE-Music V1 Flash
 
 Make a song in a few taps. Pick a **genre**, a **mood**, a few **instruments**, the **vocals** and a **length** — or just type an idea. An LLM writes the title, the style description and the lyrics, then [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) produces the song, which you hear while the rest is still being made. Download the MP3 at the end, and share it with the community feed.
 
