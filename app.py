@@ -1012,7 +1012,7 @@ with gr.Blocks(title="ACE Music V1 Flash — Studio", fill_width=True) as demo:
     with gr.Row(equal_height=False, elem_id="ace-studio-grid"):
         with gr.Column(scale=1, min_width=68, elem_classes=["ace-pane", "ace-navrail"]):
             gr.HTML(
-                '<a class="rail-brand" href="/" aria-label="ACE Music home"><span>ac</span><b>ACE</b></a>'
+                '<a class="rail-brand" href="https://acemusic.ai/" target="_blank" rel="noopener" title="acemusic.ai" aria-label="ACE Music on acemusic.ai"><span>ac</span><b>ACE</b></a>'
                 '<nav class="rail-nav" aria-label="Studio navigation">'
                 '<a href="/studio/" class="active"><i>＋</i><span>Create</span></a>'
                 '<a href="/"><i>⌂</i><span>Home</span></a>'
