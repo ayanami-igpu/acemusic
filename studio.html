@@ -125,7 +125,58 @@
   if (home) document.documentElement.classList.add("at-home");
 })();
 const $ = id => document.getElementById(id);
-const state = { file:null, url:"", recorder:null, chunks:[], busy:false };
+const state = { file:null, url:"", recorder:null, recordStream:null, chunks:[], busy:false };
+const STUDIO_DOCUMENT = __ACE_STUDIO_DOCUMENT__;
+let mobileStudioActive = false;
+const isMobileStudio = () => matchMedia("(max-width:760px)").matches;
+async function unlockMobileAudio() {
+  let context = window.__ACE_MOBILE_AUDIO__;
+  if (!context) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    context = new AC();
+    window.__ACE_MOBILE_AUDIO__ = context;
+    const source = context.createBufferSource();
+    source.buffer = context.createBuffer(1, 1, context.sampleRate);
+    source.connect(context.destination);
+    source.start(0);
+  }
+  try { await context.resume(); } catch {}
+  return context;
+}
+function openMobileStudio(params = "") {
+  if (mobileStudioActive) return;
+  mobileStudioActive = true;
+  if (state.recorder) {
+    state.recorder.onstop = null;
+    try { if (state.recorder.state !== "inactive") state.recorder.stop(); } catch {}
+  }
+  state.recordStream?.getTracks().forEach(track => track.stop());
+  state.recordStream = null; state.recorder = null;
+  $("preview").pause(); $("preview").removeAttribute("src");
+  if (state.url) URL.revokeObjectURL(state.url);
+  state.url = "";
+  window.__ACE_STUDIO_PARAMS__ = params;
+  const parsed = new DOMParser().parseFromString(STUDIO_DOCUMENT, "text/html");
+  document.querySelectorAll("style").forEach(style => style.remove());
+  parsed.querySelectorAll("style").forEach(style => document.head.appendChild(style.cloneNode(true)));
+  document.body.innerHTML = parsed.body.innerHTML;
+  document.title = parsed.title;
+  for (const source of parsed.scripts) {
+    const script = document.createElement("script");
+    // A block gives Studio its own lexical scope without eval or changing the
+    // window/document in which the user unlocked the shared AudioContext.
+    script.textContent = `{\n${source.textContent}\n}`;
+    document.body.appendChild(script);
+  }
+}
+document.querySelector('nav a[href="/studio"]').addEventListener("click", async event => {
+  if (!isMobileStudio()) return;
+  event.preventDefault();
+  if (mobileStudioActive) return;
+  try { await unlockMobileAudio(); openMobileStudio(); }
+  catch (error) { status(error?.message || String(error), true); }
+});
 function status(text, error=false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function acceptFile(file) {
   if (!file) return;
@@ -151,10 +202,12 @@ async function toggleRecording() {
   if (!navigator.mediaDevices?.getUserMedia) { status("Recording is unavailable here; upload a reference instead.", true); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    state.recordStream = stream;
     state.chunks = []; state.recorder = new MediaRecorder(stream);
     state.recorder.ondataavailable = e => { if (e.data.size) state.chunks.push(e.data); };
     state.recorder.onstop = () => {
       stream.getTracks().forEach(t => t.stop());
+      state.recordStream = null;
       const blob = new Blob(state.chunks, {type:state.recorder.mimeType || "audio/webm"});
       acceptFile(new File([blob], "recorded-melody.webm", {type:blob.type}));
       $("record").classList.remove("recording"); $("record-label").textContent = "Record";
@@ -174,11 +227,14 @@ $("create").onclick = async () => {
   if (state.busy) return;
   const caption = $("prompt").value.trim();
   if (!caption) { status("Describe the song you want to create.", true); $("prompt").focus(); return; }
+  const mobile = isMobileStudio();
   state.busy = true; $("create").disabled = true; $("create").textContent = "Preparing…"; status("");
   try {
+    if (mobile) await unlockMobileAudio();
     const params = new URLSearchParams({caption, lyrics:$("lyrics").value, seconds:$("seconds").value});
     if (state.file) { status("Uploading your reference…"); params.set("cover", await uploadReference(state.file)); }
-    window.location.href = `/studio?${params.toString()}`;
+    if (mobile) openMobileStudio(params.toString());
+    else window.location.href = `/studio?${params.toString()}`;
   } catch (error) {
     status(error?.message || String(error), true); state.busy = false; $("create").disabled = false; $("create").textContent = "Create";
   }
@@ -190,7 +246,7 @@ $("prompt").addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e
 const canvas = $("spectrum"), ctx = canvas.getContext("2d");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let width=0, height=0, dpr=1;
-function resize() { dpr=Math.min(devicePixelRatio||1,2); width=canvas.clientWidth; height=canvas.clientHeight; canvas.width=width*dpr; canvas.height=height*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
+function resize() { if (mobileStudioActive) return; dpr=Math.min(devicePixelRatio||1,2); width=canvas.clientWidth; height=canvas.clientHeight; canvas.width=width*dpr; canvas.height=height*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
 addEventListener("resize", resize); resize();
 function ribbon(t, phase, yBase, amplitude, color, blur, lineWidth) {
   ctx.beginPath();
@@ -203,6 +259,7 @@ function ribbon(t, phase, yBase, amplitude, color, blur, lineWidth) {
   ctx.strokeStyle=color; ctx.lineWidth=lineWidth; ctx.lineCap="round"; ctx.filter=`blur(${blur}px)`; ctx.stroke(); ctx.filter="none";
 }
 function draw(ms=0) {
+  if (mobileStudioActive) return;
   const t=reduceMotion?0:ms*.00012; ctx.clearRect(0,0,width,height);
   const glow=ctx.createRadialGradient(width*.5,height*.58,0,width*.5,height*.58,width*.65); glow.addColorStop(0,"rgba(29,65,255,.22)"); glow.addColorStop(.65,"rgba(255,104,20,.09)"); glow.addColorStop(1,"rgba(0,0,0,0)"); ctx.fillStyle=glow; ctx.fillRect(0,0,width,height);
   const y=height*.37, a=Math.min(height*.25,210);
