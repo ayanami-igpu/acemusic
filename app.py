@@ -1165,7 +1165,12 @@ server = gr.Server(title="ACE Music V1 Flash")
 
 @server.get("/", response_class=HTMLResponse)
 def landing_page(view: str = ""):
-    return (HERE / "studio.html").read_text(encoding="utf-8")
+    # Mobile Studio opens in the same document so the Create tap can unlock one
+    # AudioContext and reuse it for live audio. Escape '<' to keep Studio's
+    # script tags inside the root JavaScript string.
+    studio_document = json.dumps(studio_page()).replace("<", "\\u003c")
+    html = (HERE / "studio.html").read_text(encoding="utf-8")
+    return html.replace("__ACE_STUDIO_DOCUMENT__", studio_document)
 
 
 @server.get("/studio", response_class=HTMLResponse)
@@ -1261,6 +1266,87 @@ def api_studio_stream(caption: str, lyrics: str = "", seconds: float = DEFAULT_S
             with RUN_LOCK:
                 ACTIVE_RUNS.discard(run_id)
                 CANCELLED_RUNS.discard(run_id)
+
+
+@server.api(name="export_mp4", concurrency_limit=2)
+def api_export_mp4(audio: str, title: str = "") -> dict:
+    """Render a social-ready square MP4 on CPU; no GPU allocation is involved."""
+    import subprocess
+    import textwrap
+
+    audio_path = _uploaded_cover(audio)
+    if not audio_path:
+        raise gr.Error("Upload the generated track through Gradio first.")
+    if os.path.getsize(audio_path) > 50 * 1024 * 1024:
+        raise gr.Error("The audio file is too large for MP4 export.")
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+             "default=noprint_wrappers=1:nokey=1", audio_path],
+            capture_output=True, text=True, timeout=30,
+        )
+    except subprocess.TimeoutExpired:
+        raise gr.Error("Could not inspect the audio for MP4 export.")
+    try:
+        duration = float(probe.stdout.strip())
+    except (TypeError, ValueError):
+        duration = 0
+    if probe.returncode or not 0 < duration <= LONGEST + 1:
+        raise gr.Error(f"MP4 export requires valid audio no longer than {LONGEST} seconds.")
+    upload_folder = Path(get_upload_folder())
+    upload_folder.mkdir(parents=True, exist_ok=True)
+    fd, filename = tempfile.mkstemp(prefix="acemusic-social-", suffix=".mp4", dir=upload_folder)
+    os.close(fd)
+    output = Path(filename)
+    success = False
+    try:
+        with tempfile.TemporaryDirectory(prefix="acemusic-mp4-") as work:
+            title_path = Path(work) / "title.txt"
+            clean_title = "".join(ch for ch in str(title or "ACE Music") if ch.isprintable()).strip()
+            lines = textwrap.wrap(clean_title, width=25)[:3] or ["ACE Music"]
+            title_path.write_text("\n".join(lines), encoding="utf-8")
+            fonts = [
+                Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+                Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"),
+            ]
+            font = next((path for path in fonts if path.is_file()), None)
+            filters = [
+                "color=c=0x08090b:s=1080x1080:r=30[bg]",
+                "[0:a:0]showwaves=s=900x320:mode=cline:rate=30:colors=0x7da2ff|0x68c7bd[wave]",
+                "[bg][wave]overlay=(W-w)/2:(H-h)/2:shortest=1[video]",
+            ]
+            if font:
+                escaped_font = str(font).replace("\\", "/").replace(":", "\\:")
+                escaped_title = str(title_path).replace("\\", "/").replace(":", "\\:")
+                filters.extend([
+                    f"[video]drawbox=x=80:y=80:w=920:h=920:color=0x2b3852:t=2[framed]",
+                    f"[framed]drawtext=fontfile={escaped_font}:text=ACE MUSIC V1 FLASH:fontcolor=0x9cb3e9:fontsize=28:x=(w-text_w)/2:y=105[brand]",
+                    f"[brand]drawtext=fontfile={escaped_font}:textfile={escaped_title}:expansion=none:fontcolor=white:fontsize=54:line_spacing=14:x=(w-text_w)/2:y=170[labelled]",
+                    "[labelled]drawtext=fontfile=" + escaped_font + ":text=AI GENERATED MASTER:fontcolor=0x718096:fontsize=24:x=(w-text_w)/2:y=900[final]",
+                ])
+            else:
+                filters.append("[video]null[final]")
+            filters.append("[final]format=yuv420p[v]")
+            command = [
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-i", audio_path,
+                "-filter_complex", ";".join(filters),
+                "-map", "[v]", "-map", "0:a:0",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-threads", "2",
+                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                "-shortest", str(output),
+            ]
+            done = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        if done.returncode or not output.is_file() or output.stat().st_size == 0:
+            log.error("MP4 export failed: {}", done.stderr[-3000:])
+            raise gr.Error("Could not render the MP4 video. Please retry.")
+        success = True
+        return {"mp4_url": _file_url(str(output)), "status": "MP4 video ready"}
+    except subprocess.TimeoutExpired:
+        raise gr.Error("MP4 rendering took too long. Please retry.")
+    finally:
+        if not success:
+            output.unlink(missing_ok=True)
 
 
 @server.api(name="compose", concurrency_limit=1)
