@@ -147,7 +147,8 @@ details.more[open] { display: grid; gap: 12px; }
 .now-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn-white { height: 46px; padding: 0 22px; border-radius: 999px; border: 0; background: #fff; color: #000; font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .btn-white:hover { transform: scale(1.03); }
-.btn-white.disabled { opacity: .35; pointer-events: none; }
+.btn-white.disabled, .ghost.disabled { opacity: .35; pointer-events: none; }
+a.ghost { text-decoration: none; }
 .hidden { display: none !important; }
 
 /* Community */
@@ -156,7 +157,10 @@ details.more[open] { display: grid; gap: 12px; }
 .section-head h2 { margin: 0; font-size: 26px; letter-spacing: -.03em; font-weight: 800; }
 .section-head small { color: var(--faint); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 18px; }
-.card { padding: 12px; border-radius: 16px; background: rgba(255,255,255,.035); border: 1px solid transparent; transition: background .2s, border-color .2s; cursor: pointer; text-align: start; }
+.card { padding: 12px; border-radius: 16px; background: rgba(255,255,255,.035); border: 1px solid transparent; transition: background .2s, border-color .2s; }
+.card-play { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 12px; }
+.card h3 a { text-decoration: none; }
+.card h3 a:hover { text-decoration: underline; }
 .card:hover { background: rgba(255,255,255,.08); border-color: var(--line); }
 .card .art { border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 .card .art .label { font-size: 17px; inset-inline-start: 12px; bottom: 10px; }
@@ -302,7 +306,9 @@ footer a { color: var(--muted); }
       </div>
       <div class="lyrics" id="lyrics"></div>
       <div class="now-actions">
-        <a class="btn-white disabled" id="download" download="ace-music.mp3">⬇ Download MP3</a>
+        <button class="btn-white hidden" id="shareSong" type="button">🔗 Share</button>
+        <a class="ghost hidden" id="songPage" target="_blank" rel="noopener">Song page ↗</a>
+        <a class="ghost disabled" id="download" download="ace-music.mp3">⬇ MP3</a>
         <button class="ghost" id="again" type="button">↻ Another take</button>
         <button class="ghost hidden" id="stop" type="button">■ Stop</button>
       </div>
@@ -724,6 +730,7 @@ async function create() {
   $("nowMeta").innerHTML = run.tags.split(" · ").filter(Boolean).map((t) => `<span class="pill">${esc(t)}</span>`).join("");
   $("lyrics").innerHTML = '<span class="tag">The lyricist is at work…</span>';
   ["download", "pDownload"].forEach((id) => { $(id).classList.add("disabled"); $(id).removeAttribute("href"); });
+  $("shareSong").classList.add("hidden"); $("songPage").classList.add("hidden");
   step("write"); status("Writing the lyrics and the arrangement…");
 
   try {
@@ -743,6 +750,7 @@ async function create() {
     const result = await api("make_song", {
       caption: song.caption, lyrics: song.lyrics, seconds: pick.seconds, seed: -1,
       title: song.title, tags: run.tags, community: $("share").checked, run_id: run.id,
+      prompt: $("idea").value.trim(), vocals: pick.voice, language: $("language").value,
     }, (p) => {
       if (!run.active || !p) return;
       if (p.plan) setPlan(p.plan);
@@ -777,8 +785,35 @@ function finishSong(result, song) {
   $("pSub").textContent = run.tags || "ACE-Music V1 Flash";
   A.streamDone = true;
   if (!A.sources.size) liveEnded();
-  if (result.community) { feed.unshift(result.community); renderFeed(); }
+  run.shared = result.community || null;
+  $("shareSong").classList.remove("hidden");
+  if (run.shared) { feed.unshift(run.shared); renderFeed(); showPage(run.shared); }
 }
+
+function showPage(meta) { $("songPage").href = meta.page_url; $("songPage").classList.remove("hidden"); }
+
+// Share: the song's own page. A song made with Share off is published first, on request.
+$("shareSong").onclick = async () => {
+  if (!run) return;
+  const button = $("shareSong");
+  try {
+    if (!run.shared) {
+      button.disabled = true; button.textContent = "Publishing…";
+      run.shared = await api("publish_song", { run_id: run.id });
+      feed.unshift(run.shared); renderFeed(); showPage(run.shared);
+    }
+    const url = new URL(run.shared.page_url, location.origin).href;
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: run.shared.title, url }); return; } catch {}
+    }
+    await navigator.clipboard.writeText(url);
+    status("Link copied — anyone can listen, see the prompt and remix it.");
+  } catch (err) {
+    status(err.message || "Could not share this song.", true);
+  } finally {
+    button.disabled = false; button.textContent = "🔗 Share";
+  }
+};
 
 $("create").onclick = create;
 $("again").onclick = create;
@@ -799,11 +834,12 @@ function renderFeed() {
   $("feed").innerHTML = "";
   for (const s of feed) {
     const g = genreOf(s.tags);
-    const card = document.createElement("button");
-    card.type = "button"; card.className = "card"; card.dataset.url = s.audio_url;
-    card.innerHTML = `<div class="art"><div class="a1"></div><div class="a2"></div><div class="a3"></div><div class="pulse"></div><div class="emoji-big">${g?.emoji || "🎵"}</div><div class="label">${esc(s.title)}</div><div class="play-fab"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></div></div><h3>${esc(s.title)}</h3><p>${esc(s.tags || s.plan || "")}</p>`;
+    const card = document.createElement("article");
+    card.className = "card"; card.dataset.url = s.audio_url;
+    const page = s.page_url || `/song/${s.id}`;
+    card.innerHTML = `<button class="card-play" type="button" aria-label="Play ${esc(s.title)}"><div class="art"><div class="a1"></div><div class="a2"></div><div class="a3"></div><div class="pulse"></div><div class="emoji-big">${g?.emoji || "🎵"}</div><div class="label">${esc(s.title)}</div><div class="play-fab"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></div></div></button><h3><a href="${esc(page)}">${esc(s.title)}</a></h3><p>${esc(s.prompt || s.tags || s.plan || "")}</p>`;
     paintArt(card.querySelector(".art"), s.title, g?.g);
-    card.onclick = () => playShared(s, g);
+    card.querySelector(".card-play").onclick = () => playShared(s, g);
     $("feed").appendChild(card);
   }
 }
@@ -855,6 +891,18 @@ $("copyCode").onclick = async () => {
   setTimeout(() => ($("copyCode").textContent = "Copy"), 1600);
 };
 showSnippet("mcp");
+
+(function prefill() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("prompt")) return;
+  $("idea").value = q.get("prompt").slice(0, 600);
+  if (VOICES.some((v) => v.id === q.get("vocals"))) pick.voice = q.get("vocals");
+  if ([...$("language").options].some((o) => o.value === q.get("lang"))) $("language").value = q.get("lang");
+  const secs = Number(q.get("seconds"));
+  if (secs) pick.seconds = LENGTHS.reduce((a, b) => (Math.abs(b.s - secs) < Math.abs(a.s - secs) ? b : a)).s;
+  history.replaceState(null, "", location.pathname);
+  setTimeout(() => $("idea").focus(), 0);
+})();
 
 renderChoices();
 loadFeed();

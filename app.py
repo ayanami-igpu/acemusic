@@ -21,6 +21,7 @@ Environment:
 """
 
 import base64
+import html
 from datetime import datetime, timezone
 import json
 import os
@@ -42,7 +43,7 @@ except ImportError:
 import gradio as gr
 from gradio.utils import get_upload_folder
 from gradio_client import utils as client_utils
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 import httpx
 import numpy as np
@@ -219,13 +220,14 @@ def compose(caption, lyrics, seconds, seed):
             (event.get("message", "") for event in reversed(session.events) if event["event"] == "error"), ""
         )
         raise gr.Error(f"The song stopped: {message or session.status}")
-    yield {"status": "Mastering…", "plan": plan, "folder": str(session.directory)}
+    yield {"status": "Mastering…", "plan": plan, "folder": str(session.directory), "seed": options["seed"]}
 
 
 def fake_compose(caption, lyrics, seconds, seed):
     """A placeholder song (a few chords) streamed like the real one, for local work on the page."""
     seconds = min(float(seconds or DEFAULT_SECONDS), 40)
-    rng = np.random.default_rng(None if int(seed) < 0 else int(seed))
+    seed = int(seed) if int(seed) >= 0 else int(np.random.randint(0, 2**31))
+    rng = np.random.default_rng(seed)
     root = 220 * 2 ** (rng.integers(0, 12) / 12)
     chords = [(0, 4, 7), (9, 12, 16), (5, 9, 12), (7, 11, 14)]
     folder = Path(tempfile.mkdtemp(prefix="fake-", dir=SONGS))
@@ -250,7 +252,7 @@ def fake_compose(caption, lyrics, seconds, seed):
             t += step
             yield {"chunk": int16(stereo), "status": "Playing while the rest is made…", "plan": "96 BPM · A minor · 4/4"}
             time.sleep(0.8)
-    yield {"status": "Mastering…", "folder": str(folder)}
+    yield {"status": "Mastering…", "folder": str(folder), "seed": seed}
 
 
 def master(folder) -> tuple[Path, float]:
@@ -356,6 +358,7 @@ def clean(text, limit):
 # ── Community feed (the bucket at /data, read once, then kept in memory) ─────
 
 FEED = []
+BY_ID = {}
 FEED_LOCK = Lock()
 SONG_ID = re.compile(r"^[0-9a-f]{12}$")
 
@@ -367,7 +370,9 @@ def load_feed():
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             if (meta_path.parent / "song.mp3").is_file():
+                meta.setdefault("page_url", f"/song/{meta['id']}")
                 FEED.append(meta)
+                BY_ID[meta["id"]] = meta
         except Exception:
             continue
     FEED.sort(key=lambda song: song.get("created_at", ""), reverse=True)
@@ -384,12 +389,28 @@ def share(mp3: Path, meta: dict) -> dict | None:
     folder = SHARED / song_id
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(mp3, folder / "song.mp3")
-    meta = {**meta, "id": song_id, "audio_url": f"/songs/{song_id}.mp3",
-            "created_at": datetime.now(timezone.utc).isoformat()}
+    meta = {**meta, "id": song_id, "audio_url": f"/songs/{song_id}.mp3", "page_url": f"/song/{song_id}",
+            "model": REPOSITORY, "created_at": datetime.now(timezone.utc).isoformat()}
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     with FEED_LOCK:
         FEED.insert(0, meta)
+        BY_ID[song_id] = meta
     return meta
+
+
+# Finished songs not shared yet, by run id: the visitor can still publish one with its Share
+# button. Only the server's own record is published, never details sent by the page.
+RECENT = {}
+RECENT_LOCK = Lock()
+
+
+def remember(run_id: str, mp3: Path, meta: dict):
+    if not run_id:
+        return
+    with RECENT_LOCK:
+        RECENT[run_id] = (mp3, meta)
+        while len(RECENT) > 300:
+            RECENT.pop(next(iter(RECENT)))
 
 
 # ── Server ───────────────────────────────────────────────────────────────────
@@ -419,6 +440,38 @@ def shared_song(name: str):
     if not path or not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+def site_origin(request: Request) -> str:
+    host = (os.environ.get("SPACE_HOST") or "").split(",")[0].strip()
+    if host:
+        return f"https://{host}"
+    return str(request.base_url).rstrip("/")
+
+
+@app.get("/song/{song_id}", response_class=HTMLResponse)
+def song_page(song_id: str, request: Request):
+    """One shared song: player, prompt, style, lyrics and settings, with link previews."""
+    with FEED_LOCK:
+        meta = BY_ID.get(song_id) if SONG_ID.match(song_id) else None
+    if not meta:
+        raise HTTPException(404, "This song does not exist or is no longer shared.")
+    origin = site_origin(request)
+    page = f"{origin}/song/{song_id}"
+    summary = meta.get("prompt") or meta.get("caption") or ""
+    description = (summary[:180] + "…") if len(summary) > 180 else summary
+    fill = {
+        "__TITLE__": html.escape(meta.get("title") or "Untitled"),
+        "__DESCRIPTION__": html.escape(description or "A song made with ACE-Music V1 Flash"),
+        "__PAGE_URL__": html.escape(page),
+        "__AUDIO_URL__": html.escape(origin + meta["audio_url"]),
+        # JSON inside <script>: no "</" can close the tag early.
+        "__SONG_JSON__": json.dumps(meta, ensure_ascii=False).replace("</", "<\\/"),
+    }
+    out = (HERE / "song.html").read_text(encoding="utf-8")
+    for key, value in fill.items():
+        out = out.replace(key, value)
+    return out
 
 
 @app.post("/cancel/{run_id}")
@@ -462,7 +515,8 @@ def write_song(brief: str, instrumental: bool = False, language: str = "en",
 
 @app.api(name="make_song", concurrency_limit=1, concurrency_id="gpu")
 def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, seed: float = -1,
-              title: str = "", tags: str = "", community: bool = True, run_id: str = "") -> dict:
+              title: str = "", tags: str = "", community: bool = True, run_id: str = "",
+              prompt: str = "", vocals: str = "", language: str = "") -> dict:
     """Stream the song as base64 int16 stereo PCM, then give the MP3 (and its community entry)."""
     seconds = min(max(float(seconds or DEFAULT_SECONDS), 10), LONGEST)
     caption = clean(caption, 1200)
@@ -473,11 +527,13 @@ def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, 
     try:
         folder = None
         plan = ""
+        used_seed = None
         generator = fake_compose if FAKE else compose
         for update in generator(caption, lyrics, seconds, seed):
             if cancelled(run_id):
                 return
             folder = update.get("folder") or folder
+            used_seed = update.get("seed", used_seed)
             plan = update.get("plan") or plan
             payload = {"status": update.get("status", ""), "plan": plan, "done": False}
             chunk = update.get("chunk")
@@ -492,15 +548,19 @@ def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, 
             raise gr.Error("The song ended without audio.")
         mp3, length = master(folder)
         result = {"status": "Done", "plan": plan, "done": True, "mp3_url": file_url(mp3), "seconds": length}
+        details = {"title": clean(title, 80) or "Untitled", "prompt": clean(prompt, 600),
+                   "caption": caption, "lyrics": lyrics, "tags": clean(tags, 200), "plan": plan,
+                   "duration": round(length, 1), "vocals": clean(vocals, 20),
+                   "language": "" if vocals == "none" else clean(language, 8), "seed": used_seed}
         if community:
             try:
-                meta = share(mp3, {"title": clean(title, 80) or "Untitled", "caption": caption,
-                                   "lyrics": lyrics, "tags": clean(tags, 200), "plan": plan,
-                                   "duration": round(length, 1)})
+                meta = share(mp3, details)
                 if meta:
                     result["community"] = meta
             except Exception as error:
                 log.warning("sharing failed: {}", error)
+        if "community" not in result:
+            remember(run_id, mp3, details)
         yield result
     finally:
         if run_id:
@@ -509,9 +569,25 @@ def make_song(caption: str, lyrics: str = "", seconds: float = DEFAULT_SECONDS, 
                 CANCELLED_RUNS.discard(run_id)
 
 
+@app.api(name="publish_song", concurrency_limit=4)
+def publish_song(run_id: str) -> dict:
+    """Share a song this visitor made but did not share yet; gives its community entry."""
+    with RECENT_LOCK:
+        recent = RECENT.pop(run_id, None)
+    if not recent:
+        raise gr.Error("This song can no longer be shared. Make it again with Share on.")
+    mp3, details = recent
+    if not mp3.is_file():
+        raise gr.Error("This song's file is gone. Make it again with Share on.")
+    meta = share(mp3, details)
+    if not meta:
+        raise gr.Error("Sharing is off on this Space.")
+    return meta
+
+
 # The page's own endpoints stay callable but are not offered to agents as MCP tools: Gradio's MCP
 # server lists only functions whose _mcp_type is unset or "tool".
-write_song._mcp_type = make_song._mcp_type = "page"
+write_song._mcp_type = make_song._mcp_type = publish_song._mcp_type = "page"
 
 
 def public_url(path: str) -> str:
@@ -535,7 +611,7 @@ def create_song(description: str, vocals: str = "female", language: str = "en",
         share: Also publish the song to the public community feed of this Space.
 
     Returns:
-        A dict with title, lyrics, plan (tempo and key), seconds and mp3_url.
+        A dict with title, lyrics, plan (tempo and key), seconds, mp3_url and, when shared, page_url (a page for the song with its player, prompt and lyrics).
     """
     voices = {"female": "female lead vocals", "male": "male lead vocals",
               "duet": "male and female duet vocals", "none": "instrumental, no vocals"}
@@ -545,18 +621,21 @@ def create_song(description: str, vocals: str = "female", language: str = "en",
     song = write_song(brief, instrumental, language, seconds, lyrics)
     result = None
     for update in make_song(song["caption"], song["lyrics"], seconds, -1, song["title"],
-                            "Agent", share, ""):
+                            "Agent", share, "", clean(description, 600), vocals, language):
         result = update
     if not result or not result.get("done"):
         raise gr.Error("The song did not finish.")
     shared = result.get("community")
-    return {
+    answer = {
         "title": song["title"],
         "lyrics": song["lyrics"],
         "plan": result.get("plan", ""),
         "seconds": round(result.get("seconds", 0), 1),
         "mp3_url": public_url(shared["audio_url"] if shared else result["mp3_url"]),
     }
+    if shared:
+        answer["page_url"] = public_url(shared["page_url"])
+    return answer
 
 
 @app.api(name="community", concurrency_limit=8)

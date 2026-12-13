@@ -35,7 +35,7 @@ The page is a single `index.html` served by `gr.Server`; the `acemusic/` runtime
 
 ## Community bucket
 
-Shared songs go to `/data/songs/<id>/{song.mp3, meta.json}` and are served at `/songs/<id>.mp3`. Mount a [Storage Bucket](https://huggingface.co/docs/hub/storage-buckets) as a volume at `/data` in the Space settings. Without a writable `/data`, songs are kept in `./songs` (lost on restart).
+Shared songs go to `/data/songs/<id>/{song.mp3, meta.json}` and are served at `/songs/<id>.mp3`. Each one has its own page at **`/song/<id>`** (`song.html`): player, download, the visitor's prompt, the style sent to the model, lyrics and settings (length, tempo and key, vocals, language, seed, date), with link previews (Open Graph) and a *Remix this prompt* button that opens `/?prompt=…` prefilled. A song made with Share off can still be published from its Share button. Mount a [Storage Bucket](https://huggingface.co/docs/hub/storage-buckets) as a volume at `/data` in the Space settings. Without a writable `/data`, songs are kept in `./songs` (lost on restart).
 
 ## Settings
 
