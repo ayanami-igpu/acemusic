@@ -1397,11 +1397,12 @@ os.environ["GRADIO_SERVER_PORT"] = "7861"
 try:
     server.launch(
         prevent_thread_lock=True,
-        server_name="127.0.0.1",
-        server_port=7861,
+       # server_name="127.0.0.1",
+      #  server_port=7861,
         quiet=True,
         show_error=False,
         ssr_mode=False,
+        share=True,
     )
 finally:
     if _port_env is None:
