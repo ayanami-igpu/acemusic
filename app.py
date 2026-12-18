@@ -1402,7 +1402,6 @@ try:
         quiet=True,
         show_error=False,
         ssr_mode=False,
-        share=True,
     )
 finally:
     if _port_env is None:
