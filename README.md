@@ -1,44 +1,91 @@
+<div align="center">
 
+# 🎵 ACE Music V1 Flash
 
-# ACE Music V1 Flash
+**Deskripsi musik + lirik → lagu lengkap, streaming real-time.**
+Model merencanakan lagu, menulis partitur (ABC) bila perlu, lalu menghasilkan audio — kamu sudah bisa mendengarnya selagi sisanya dibuat.
 
-Write a description of the music and, if you like, the lyrics. The model plans the song, can write a musical score (ABC), then writes the music; you hear it while the rest is still being made, and download the whole song as MP3 or FLAC at the end.
+[![Open in Colab](https://img.shields.io/badge/Open%20in-Google%20Colab-F9AB00?style=flat-square&logo=googlecolab&logoColor=white)](https://colab.research.google.com/github/ayanami-igpu/acemusic/blob/main/acemusic_colab.ipynb)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.13-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](#)
+[![Gradio](https://img.shields.io/badge/Gradio-6.x-F97316?style=flat-square&logo=gradio&logoColor=white)](#)
 
-## Studio + Workflow
+</div>
 
-- **`/` — Landing:** an ACE Music-inspired spectral hero and glass composer. Add a description, lyrics, or an uploaded/recorded reference, then continue into the live Studio.
-- **`/studio` — Streaming Studio:** a bespoke HTML/CSS/JavaScript application served directly by Gradio Server, with no mounted Gradio components. Its `studio_stream` v2 API sends status, plan, ABC and base64 stereo PCM over SSE; Web Audio schedules the chunks for live playback. It includes advanced settings, cooperative cancellation, real browser-session history, search, reference upload/recording, plan/score views, and MP3/FLAC downloads.
-- **`/workflow` — Workflow canvas:** a starter description + lyrics → ACE Music → song graph using the reusable `ace_music_compose` operator. Workflow returns the finished MP3.
-- **API:** the Gradio Server also exposes `compose` for final MP3/FLAC output. All interfaces consume the same `compose` generator and `master` post-processing path.
+---
 
-**Covers**: upload a song and the new one keeps its melody and chords. [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) transcribes the song into a score, the model plans the cover from your description and follows that score, and the cover is as long as the original (up to 240 s). SheetSage2's weights are CC BY-NC 4.0: covers are for non-commercial use.
+## ✨ Fitur
 
-This Space runs on ZeroGPU. The language model runs on the captured-graph PyTorch runtime at 4 bits, and the DiT and the audio decoder in PyTorch, all in the Space's process. SheetSage2 needs Transformers 4.45, so it runs in a small environment of its own (created at start-up) through the service's own runner, `acemusic/cover/sheetsage2_runner.py`. The service and the desktop app run the same models; see the [repository](https://github.com/ACE-Music/ACE-Music-V1-Flash) for local installs, vLLM and the full web page.
+- **Streaming Studio** — dengarkan lagu saat masih dibuat, batalkan kapan saja, riwayat sesi, pencarian, upload/rekam referensi, tampilan plan & score, unduh **MP3 / FLAC**.
+- **Covers** — upload lagu, hasilnya mempertahankan melodi dan chord aslinya (maks. 240 detik). Ditranskripsi oleh [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) (CC BY-NC 4.0, **non-komersial**).
+- **Workflow canvas** — graf `deskripsi + lirik → ACE Music → lagu` dengan operator `ace_music_compose`.
+- **API** — endpoint `compose` untuk output MP3/FLAC akhir.
 
-## Settings
+## 🚀 Jalankan di Google Colab
 
-| Variable | Default | |
+1. Klik badge **Open in Google Colab** di atas.
+2. Ganti runtime ke **GPU** (L4 / A100 disarankan; T4 tidak mendukung bf16).
+3. *(Opsional)* Tambahkan secret `HF_TOKEN` di tab 🔑 **Secrets** jika repo model private/gated.
+4. Jalankan 2 sel dari atas ke bawah. Sel kedua menampilkan URL publik; buka `/studio` di URL itu.
+
+Jika ada error, lihat isi `/content/app.log` (sel opsional "Lihat log app").
+
+## 💻 Jalankan lokal
+
+```bash
+git clone https://github.com/ayanami-igpu/acemusic.git
+cd acemusic
+sudo apt install ffmpeg          # atau sesuai OS
+pip install -r requirements.txt
+python app.py                    # http://localhost:7860
+```
+
+Model diunduh otomatis dari Hugging Face saat pertama kali jalan.
+
+## 🌐 Endpoint
+
+| Path | Isi |
+| --- | --- |
+| `/` | Landing + composer |
+| `/studio` | Streaming Studio (SSE `studio_stream` v2, Web Audio) |
+| `/workflow` | Workflow canvas |
+
+## ⚙️ Pengaturan
+
+| Variabel | Default | Keterangan |
 | --- | --- | --- |
-| `HF_TOKEN` (secret) | | A token that can read the model repository while it is private |
-| `ACEMUSIC_REPOSITORY` | `ACE-Music/ACE-Music-V1-Flash` | The model repository |
-| `ACEMUSIC_LM` | `lm-int4` | The language model folder: `lm`, `lm-int8` or `lm-int4` |
-| `ACEMUSIC_LM_BACKEND` | `nanovllm` | `nanovllm`, or `transformers` for the portable baseline |
-| `ACEMUSIC_MODELS` | | A local folder with the models, instead of downloading them |
-| `ACEMUSIC_SHEETSAGE2` | | A local folder with `SheetSage2/` and `MERT-v2-FullSong/`, instead of downloading them |
-| `ACEMUSIC_EMBED_HOSTS` | `acemusic.ai` | Comma-separated sites (with their subdomains) whose pages embed this one without its header, footer and badge |
+| `HF_TOKEN` | | Token untuk membaca repo model selama masih private |
+| `ACEMUSIC_REPOSITORY` | `ACE-Music/ACE-Music-V1-Flash` | Repo model |
+| `ACEMUSIC_LM` | `lm-int4` | Folder LM: `lm`, `lm-int8`, atau `lm-int4` |
+| `ACEMUSIC_LM_BACKEND` | `nanovllm` | `nanovllm`, atau `transformers` sebagai baseline portabel |
+| `ACEMUSIC_MODELS` | | Folder lokal berisi model, menggantikan download |
+| `ACEMUSIC_SHEETSAGE2` | | Folder lokal berisi `SheetSage2/` dan `MERT-v2-FullSong/` |
+| `ACEMUSIC_EMBED_HOSTS` | `acemusic.ai` | Situs (beserta subdomain) yang boleh meng-embed halaman ini tanpa header/footer/badge |
+| `PORT` | `7860` | Port server |
 
-## Embedding
+## 🧩 Struktur
 
-acemusic.ai's demo page embeds this one, as an iframe or a Gradio web component:
+```
+app.py            Server Gradio + Studio + Workflow
+runner.py         Memuat dan menjalankan model
+acemusic/         Runtime ACE Music (LM, DiT, audio decoder, cover)
+studio*.html/js   Frontend Studio
+workflow.*        Workflow canvas
+acemusic_colab.ipynb  Notebook Colab
+```
+
+## 🔌 Embedding
 
 ```html
 <iframe src="https://akhaliq-flash-demo.hf.space/" style="width:100%;height:1100px;border:0" allow="autoplay"></iframe>
 ```
 
-Embedded by a page of `ACEMUSIC_EMBED_HOSTS`, it leaves out its header with the link to acemusic.ai, Gradio's footer and, in a frame, the badge Hugging Face adds to a Space opened at its own address. It tells from the frame's parent (`location.ancestorOrigins`, or the referrer in a browser without it) or, as a web component, from the page it runs in. Embedded by any other site, and on huggingface.co, it shows all of them. Its styles stay inside Gradio's container: names start with `ace-`, and nothing is set on the embedding page's `<body>` or `:root`.
+Saat di-embed oleh situs di `ACEMUSIC_EMBED_HOSTS`, header, footer Gradio, dan badge Hugging Face disembunyikan. Situs lain dan huggingface.co menampilkan semuanya. Gaya CSS dibatasi di dalam kontainer (awalan `ace-`) dan tidak menyentuh `<body>`/`:root` halaman induk.
 
-ZeroGPU counts a visitor's GPU time against their Hugging Face account when they are signed in on huggingface.co. Embedded elsewhere, visitors are usually anonymous and share the smaller allowance of their IP address.
+Di ZeroGPU, waktu GPU pengunjung dihitung ke akun Hugging Face mereka bila login; jika tidak, memakai kuota IP yang lebih kecil.
 
-The custom Server/Studio/Workflow integration lives in `app.py`, `studio.html`, `studio_pro.html`, `workflow.html`, and `workflow.json`. The underlying `acemusic/` runtime is from the official Flash implementation.
+## 📝 Catatan
 
-Compatibility note: the published runtime has no forward pass for 18 `refiner_*` tensors in the current DiT checkpoint. `acemusic/backend/pytorch/dit.py` ignores exactly those known keys with a warning and retains strict loading for every other tensor.
+- Runtime di Space: LM pada PyTorch captured-graph 4-bit, DiT dan audio decoder di PyTorch. SheetSage2 butuh Transformers 4.45, jadi berjalan di environment terpisah yang dibuat saat pertama kali fitur cover dipakai.
+- Checkpoint DiT saat ini punya 18 tensor `refiner_*` tanpa forward pass di runtime publik. `acemusic/backend/pytorch/dit.py` mengabaikan persis key tersebut dengan peringatan, dan tetap strict untuk tensor lain.
+- Integrasi Server/Studio/Workflow ada di `app.py`, `studio.html`, `studio_pro.html`, `workflow.html`, `workflow.json`. Runtime `acemusic/` berasal dari implementasi Flash resmi ([ACE-Music/ACE-Music-V1-Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)).
