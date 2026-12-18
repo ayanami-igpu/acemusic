@@ -1425,7 +1425,7 @@ WORKFLOW_HEAD = """
 })();
 </script>
 """
-server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", head=WORKFLOW_HEAD, ssr_mode=False)
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", head=WORKFLOW_HEAD, ssr_mode=False, share=True) 
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
