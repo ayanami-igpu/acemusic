@@ -1402,6 +1402,7 @@ try:
         quiet=True,
         show_error=False,
         ssr_mode=False,
+        share=True,
     )
 finally:
     if _port_env is None:
@@ -1457,7 +1458,7 @@ WORKFLOW_HEAD = """
 })();
 </script>
 """
-server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", head=WORKFLOW_HEAD, ssr_mode=False, share=True)
+server = gr.mount_gradio_app(server, workflow_demo, path="/workflow", head=WORKFLOW_HEAD, ssr_mode=False)
 
 if __name__ == "__main__":
     uvicorn.run(server, host="0.0.0.0")
