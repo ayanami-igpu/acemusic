@@ -1,4 +1,4 @@
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 2em"><a href="https://hf.co/chat?mode=ml-intern"><img src="https://hf.co/datasets/huggingface/badges/resolve/main/built-with-ml-intern-lg.svg" alt="Built with ML Intern" style="margin:0"></a><a href="https://hf.co/chat?mode=ml-intern&prompt=Enable%20ZeroGPU%20for%20akhaliq%2Fflash-demo" style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border:1.5px solid #eee;border-radius:16px;background:#f9fbfc;color:#c2410c;font-weight:600;font-size:14px;text-decoration:none">Enable ZeroGPU ›</a><a href="https://hf.co/chat?mode=ml-intern&prompt=Help%20me%20configure%20HF_TOKEN%20for%20akhaliq%2Fflash-demo" style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border:1.5px solid #eee;border-radius:16px;background:#f9fbfc;color:#c2410c;font-weight:600;font-size:14px;text-decoration:none">Add model token ›</a></div>
+
 
 # ACE Music V1 Flash
 
