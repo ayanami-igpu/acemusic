@@ -97,7 +97,13 @@ def model_folder() -> Path:
     root = Path("/data") if os.access("/data", os.W_OK) else HERE
     target = root / "models" / REPOSITORY.split("/")[-1]
     log.info("fetching {} ({}, dit, decoder) into {}", REPOSITORY, LM, target)
-    snapshot_download(REPOSITORY, local_dir=target, allow_patterns=[f"{LM}/*", f"{LM}/**", "dit/**", "decoder/*"])
+    try:
+        snapshot_download(REPOSITORY, local_dir=target, allow_patterns=[f"{LM}/*", f"{LM}/**", "dit/**", "decoder/*"])
+    except Exception as error:
+        raise SystemExit(
+            f"Could not download {REPOSITORY}: {error}\n"
+            "If the repository is private or gated, set HF_TOKEN (Colab: add it to Secrets)."
+        )
     return target
 
 
@@ -135,7 +141,16 @@ def sheetsage2_python() -> Path:
     if (env / "ready").is_file():
         return python
     started = time.perf_counter()
-    venv.EnvBuilder(with_pip=True, clear=True).create(env)
+    try:
+        venv.EnvBuilder(with_pip=True, clear=True).create(env)
+    except Exception:
+        # Colab's Python often lacks ensurepip: make the environment without pip, then add pip.
+        venv.EnvBuilder(with_pip=False, clear=True).create(env)
+        import urllib.request
+
+        getpip = Path(tempfile.gettempdir()) / "get-pip.py"
+        urllib.request.urlretrieve("https://bootstrap.pypa.io/get-pip.py", getpip)
+        subprocess.run([str(python), str(getpip), "--quiet"], check=True)
     purelib = subprocess.run(
         [str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
         capture_output=True,
@@ -169,8 +184,24 @@ def sheetsage2_python() -> Path:
 
 
 MODELS = model_folder()
-SHEETSAGE2 = sheetsage2_folder()
-SHEETSAGE2_PYTHON = sheetsage2_python()
+# SheetSage2 (covers only) is fetched and set up on the first cover, not at start-up, so a
+# failed download or environment cannot keep the rest of the app from running (Colab).
+_SHEETSAGE2_CACHE = {}
+
+
+def sheetsage2_ready():
+    """(python, root) of SheetSage2, prepared on first use."""
+    if not _SHEETSAGE2_CACHE:
+        try:
+            root = sheetsage2_folder()
+            python = sheetsage2_python()
+        except Exception as error:
+            log.error("SheetSage2 setup failed: {}", error)
+            raise gr.Error(f"Cover mode is unavailable: SheetSage2 could not be set up ({error}).")
+        _SHEETSAGE2_CACHE.update(python=python, root=root)
+    return _SHEETSAGE2_CACHE["python"], _SHEETSAGE2_CACHE["root"]
+
+
 EXAMPLES = json.loads((Path(acemusic.__file__).parent / "data" / "examples.json").read_text(encoding="utf-8"))
 SONGS = Path(tempfile.gettempdir()) / "acemusic-space"
 SONGS.mkdir(parents=True, exist_ok=True)
@@ -207,14 +238,15 @@ def transcribe(path) -> dict:
 
     from acemusic.host.encoding import child_environment
 
+    sheetsage2_python_path, sheetsage2_root = sheetsage2_ready()
     with tempfile.TemporaryDirectory(prefix="sheetsage2-") as out:
         result_file = Path(out) / "result.json"
         done = subprocess.run(
             [
-                str(SHEETSAGE2_PYTHON),
+                str(sheetsage2_python_path),
                 str(RUNNER),
                 "--root",
-                str(SHEETSAGE2),
+                str(sheetsage2_root),
                 "--audio",
                 str(path),
                 "--out",
