@@ -1,6 +1,7 @@
 # The Space's Python packages; Gradio itself comes from sdk_version in README.md.
 # The versions are the ones uv.lock holds for the service, except torch: ZeroGPU takes
 # 2.8.0 to 2.13.0 (the service is checked with 2.14).
+gradio>=6.34,<7  # gr.Server / gr.Workflow; no sdk_version outside a Space
 torch==2.13.0
 transformers==5.20.2
 safetensors==0.8.0
