@@ -24,7 +24,7 @@ The model plans the song, writes a musical score (ABC) when needed, then generat
 ## 🚀 Run on Google Colab
 
 1. Click the **Open in Google Colab** badge above.
-2. Switch the runtime to **GPU** (L4 / A100 recommended; T4 has no bf16 support).
+2. Switch the runtime to **GPU**. T4 works too: GPUs without native bfloat16 are detected automatically and run in float16 with the Transformers language model (slower than L4 / A100). Set `ACEMUSIC_HALF=0` / `1` to override.
 3. *(Optional)* Add an `HF_TOKEN` secret in the 🔑 **Secrets** tab if the model repository is private or gated.
 4. Run the two cells top to bottom. The second cell prints a public URL; open `/studio` on it.
 
@@ -61,6 +61,7 @@ Models are downloaded from Hugging Face on first start.
 | `ACEMUSIC_MODELS` | | Local folder with the models, instead of downloading them |
 | `ACEMUSIC_SHEETSAGE2` | | Local folder with `SheetSage2/` and `MERT-v2-FullSong/`, instead of downloading them |
 | `ACEMUSIC_EMBED_HOSTS` | `acemusic.ai` | Comma-separated sites (with subdomains) whose pages embed this one without its header, footer and badge |
+| `ACEMUSIC_HALF` | auto | `1` forces float16 (default on GPUs older than Ampere, such as the T4), `0` keeps bfloat16 |
 | `PORT` | `7860` | Server port |
 
 ## 🧩 Project layout

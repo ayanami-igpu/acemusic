@@ -19,6 +19,7 @@ from ...lm.conditions import Condition, format_condition
 from ...host.logging_setup import get_logger
 from ...timeline import WINDOW_FRAMES
 from . import compiled
+from ... import compat
 from . import encoder_quant
 from .compiled import Compiled
 from .dit_model import FlowText2Music
@@ -98,7 +99,9 @@ class AceMusicFlashDiT:
         # Every Linear of both encoders is stored at 4 bits by default (all of them; 8 bits
         # keeps ``mlp.down_proj`` wide), the token tables never quantized and always on the
         # host (encoder_quant.py).
-        encoder_bits = encoder_quant.requested_bits() if encoder_quant.available() else 0
+        half = compat.needs_half()
+        # bitsandbytes computes in bfloat16, so pre-Ampere GPUs keep the encoders in float16 instead.
+        encoder_bits = encoder_quant.requested_bits() if encoder_quant.available() and not half else 0
         for name, prefix in (("prompt", "prompt_encoder"), ("lyric", "lyrics_encoder")):
             # Low-VRAM mode: the encoders (2.8 GiB) run once per song. Their host copy is the
             # read-only file mapping itself, so they take no anonymous RAM. On this 16 GB
@@ -115,6 +118,9 @@ class AceMusicFlashDiT:
             # The table stays on the host in every mode: it costs 485 MiB per encoder and a
             # song looks up a few hundred rows, so a lookup uploads those rows instead.
             embedding = nn.Embedding.from_pretrained(tensors.pop(f"{prefix}.embed_tokens.weight"))
+            if half:
+                compat.to_half(embedding)
+                compat.to_half(tower)
             self.encoders[name] = (embedding, tower)
             if self.low_vram:
                 self._residents[name] = Resident(tower, self.device, pin=False)
@@ -134,12 +140,16 @@ class AceMusicFlashDiT:
         for key in ("prompt_null_emb", "lyrics_null_emb"):
             tensors.pop(key)
         self.silence = tensors.pop("silence_latents")[0].to(self.device)
+        if half:
+            self.silence = self.silence.to(torch.float16)
         state = {key.removeprefix("model."): value for key, value in tensors.items()}
         with torch.device("meta"):
             model = FlowText2Music(config["tower"]["hidden_size"], config["text_tower"]["hidden_size"], state)
         model.load_state_dict(state, strict=True, assign=True)
         model.transformer = backbone
         self.model = model.to(self.device).eval().requires_grad_(False)
+        if half:
+            compat.to_half(self.model)
         # TorchInductor only with ACEMUSIC_COMPILE=1 (compiled.py): the audio decoder
         # compiles by default, but prompt, lyrics and window lengths differ from song to
         # song, so here each new sequence length would cost a compile of its own.

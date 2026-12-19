@@ -303,10 +303,12 @@ class AceMusicFlashTransformersLM(LMStages):
     # One request at a time: this runtime runs a single sequence without batching.
     max_batch = 1
 
-    def __init__(self, checkpoint, *, device=None, dtype="bfloat16", context=CONTEXT):
+    def __init__(self, checkpoint, *, device=None, dtype=None, context=CONTEXT):
         from transformers import AutoTokenizer
 
-        self.dtype = SAMPLES[dtype]
+        from ...compat import default_dtype
+
+        self.dtype = SAMPLES[dtype or default_dtype()]
         self.device = torch.device(
             device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
         )

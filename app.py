@@ -54,6 +54,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import acemusic  # noqa: E402
+import acemusic.compat  # noqa: E402
 from acemusic.audio_output import committed_pcm, write_audio  # noqa: E402
 from acemusic.host.logging_setup import configure, get_logger  # noqa: E402
 from acemusic.options import validate_options  # noqa: E402
@@ -67,6 +68,13 @@ REPOSITORY = os.environ.get("ACEMUSIC_REPOSITORY", "ACE-Music/ACE-Music-V1-Flash
 LM = os.environ.get("ACEMUSIC_LM", "lm-int4")
 LM_BACKEND = os.environ.get("ACEMUSIC_LM_BACKEND", "nanovllm")
 ON_SPACE = os.environ.get("SPACE_ID") is not None
+# GPUs without native bfloat16 (Colab T4): the INT4 Triton kernels need it, so use the
+# plain bf16 checkpoint through the Transformers runtime, which runs it as float16.
+if acemusic.compat.needs_half():
+    if "ACEMUSIC_LM" not in os.environ:
+        LM = "lm"
+    if "ACEMUSIC_LM_BACKEND" not in os.environ:
+        LM_BACKEND = "transformers"
 if ON_SPACE:
     # TorchInductor fails under ZeroGPU's CUDA wrapper ("Handler already registered for
     # _cuda_exchangeDevice") and the decoder would fall back after a failed attempt.
@@ -136,7 +144,7 @@ def sheetsage2_python() -> Path:
     import subprocess
     import venv
 
-    env = Path(tempfile.gettempdir()) / "acemusic-sheetsage2-env"
+    env = Path(tempfile.gettempdir()) / "acemusic-sheetsage2-env2"
     python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if (env / "ready").is_file():
         return python
@@ -157,7 +165,12 @@ def sheetsage2_python() -> Path:
         text=True,
         check=True,
     ).stdout.strip()
-    parents = [path for path in sys.path if path.endswith("site-packages")]
+    # Colab keeps torch in dist-packages, so both names count.
+    parents = [
+        path
+        for path in dict.fromkeys(sys.path)
+        if path.endswith(("site-packages", "dist-packages")) and Path(path).is_dir() and not path.startswith(str(env))
+    ]
     (Path(purelib) / "acemusic-parent.pth").write_text("\n".join(parents) + "\n", encoding="utf-8")
     # pip compares these against every package it sees through the .pth file and reports
     # the intended version differences as conflicts; its output is shown only on failure.
